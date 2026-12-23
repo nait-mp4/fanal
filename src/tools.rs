@@ -226,6 +226,14 @@ pub fn run(args: &[String]) -> i32 {
                     }
                 }
             }
+            // rallume les lampadaires du hameau voisin
+            if o.has("--allumer") {
+                let (x, z) = (g.pl.pos.x as i32, g.pl.pos.z as i32);
+                for (c, k) in crate::ruins::lieux(&g.world.gen, x, z) {
+                    if k != crate::ruins::Lieu::Hameau { continue; }
+                    for q in crate::hameaux::lampadaires(&g.world.gen, c) { if id(g.world.get(q.x, q.y - 1, q.z)) == PL_SAULE { g.put(q, LANTERNE as u16); } }
+                }
+            }
             // démonstration des lentilles sur une dalle devant le joueur
             if o.has("--lentilles") {
                 let c = g.pl.pos.floor().as_ivec3();
@@ -332,6 +340,11 @@ pub fn run(args: &[String]) -> i32 {
                     g.reveal(x, z, 6);
                     g.open = Some(Open::Book);
                     a.bag.page = 1;
+                }
+                Some("troc") => {
+                    let m = o.get("--metier").and_then(|m| m.parse().ok()).unwrap_or(0);
+                    crate::items::give(&mut g.inv, crate::items::Stack::new(crate::items::ECLAT, 7));
+                    g.open = Some(Open::Troc([-46, 78, -52], m));
                 }
                 Some("etabli") => g.open = Some(Open::Bench),
                 Some("coffre") => {

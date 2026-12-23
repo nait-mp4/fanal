@@ -24,7 +24,7 @@ impl Game {
     /// Un phare allumé veille-t-il sur ce lieu ?
     pub fn warded(&self, p: DVec3) -> bool {
         self.meta.phares.iter().any(|q| (q[0] as f64 - p.x).hypot(q[2] as f64 - p.z) < RAYON)
-            || self.meta.aubes.iter().any(|q| (q[0] as f64 - p.x).hypot(q[2] as f64 - p.z) < 48.0)
+            || self.meta.habites.iter().chain(&self.meta.aubes).any(|q| (q[0] as f64 - p.x).hypot(q[2] as f64 - p.z) < 48.0)
     }
     pub fn kindle(&mut self, p: IVec3, s: State) {
         if meta(s) & 1 == 1 {
@@ -107,7 +107,7 @@ impl Game {
     pub fn beacons(&self, cam: DVec3) -> [Vec4; 4] {
         let mut o = [Vec4::ZERO; 4];
         // les cœurs d'aube voisins prennent les dernières places, force négative : ni tour ni faisceau
-        let mut h: Vec<_> = self.meta.aubes.iter().map(|q| (DVec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5) - cam).as_vec3()).filter(|r| r.length() < 400.0).collect();
+        let mut h: Vec<_> = self.meta.habites.iter().chain(&self.meta.aubes).map(|q| (DVec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5) - cam).as_vec3()).filter(|r| r.length() < 400.0).collect();
         h.sort_by(|a, b| a.length().total_cmp(&b.length()));
         for (b, r) in o.iter_mut().rev().zip(h.iter().take(2)) { *b = r.extend(-1.0); }
         let lit = self.near_ph.iter().filter(|p| p.1).count();

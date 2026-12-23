@@ -59,6 +59,8 @@ pub enum Open {
     Furnace(IVec3),
     Phare(IVec3),
     Book,
+    /// hameau, métier
+    Troc([i32; 3], u8),
 }
 
 impl Game {

@@ -53,6 +53,10 @@ Trois phares rallumés attirent quelque chose.
 - Un corps coupe le rayon : une lentille, un couloir et trois pierres de veille au sol font une trappe.
 - **Truelle** : prolonge d'un clic toute la face visée. **Cœur de nef** : fait voler ce qui l'entoure.
 
+## Ramener la vie
+
+Les hameaux sont vides et leurs lampadaires éteints (clic droit pour rallumer une lanterne, ou reposez-en une au sommet du poteau). Tous allumés, trois habitants reviennent, l'encre n'approche plus, et un clic droit sur l'un d'eux ouvre le **troc** : vivres, forge, optique ou cartes, quatre échanges par offre et par jour.
+
 ## Compiler et vérifier
 
 ```powershell
@@ -65,6 +69,6 @@ Des robots jouent les scénarios de test avec les vraies touches, dans un dossie
 $env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
 ```
 
-Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon singe1`.
+Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau singe1`.
 
 L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).

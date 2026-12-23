@@ -176,6 +176,10 @@ fn epave_of(g: &Gen, cx: i32, cz: i32) -> Site {
         None
     })
 }
+pub fn epaves(g: &Gen, x: i32, z: i32, r: i32) -> Vec<[i32; 3]> {
+    let (cx, cz) = (x.div_euclid(EP), z.div_euclid(EP));
+    epave_first(g).into_iter().chain((-r..=r).flat_map(|j| (-r..=r).map(move |i| (i, j))).filter_map(|(i, j)| epave_of(g, cx + i, cz + j))).collect()
+}
 /// Lieux remarquables proches, pour le carnet.
 pub fn lieux(g: &Gen, x: i32, z: i32) -> Vec<([i32; 3], Lieu)> {
     let mut v = vec![];
@@ -314,13 +318,13 @@ fn hameau(g: &Gen, p: &mut Painter, c: [i32; 3]) {
             if sq <= 1 { p.set_state(x, y0 + 4, z, state(TUILE_CUIVRE, if sq == 0 { 0 } else { 1 })); }
         }
     }
-    // lampadaires, parfois encore allumés
+    // lampadaires éteints : les rallumer ramène la vie (voir hameaux.rs)
     for (i, (dx, dz)) in [(6, 5), (-6, -5), (5, -7)].into_iter().enumerate() {
         let (x, z) = (x0 + dx, z0 + dz);
         let y = g.surf(x, z).h.round() as i32;
         if def(p.get(x, y + 1, z)).solid { continue; }
         for k in 1..=3 { p.set_state(x, y + k, z, state(PL_SAULE, 4)); }
-        p.set_state(x, y + 4, z, state(LANTERNE, if alive || i == 0 { 0 } else { 1 }));
+        p.set_state(x, y + 4, z, state(LANTERNE, if alive && i == 0 { 0 } else { 1 }));
     }
     // jardin retourné à lui-même
     let a = 0.5 / n as f32 * std::f32::consts::TAU;

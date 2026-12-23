@@ -248,6 +248,7 @@ pub fn bank() -> Bank {
     put(m(ARGENTINE, 2), vec![thud(&mut r, 0.2, 1400.0, 1.0, 24.0, 0.3, 260.0, 2.0)]);
     // rôdeur : chuchotis et craquements
     put(m(RODEUR, 0), (0..3).map(|i| { let a = voice(&mut r, 1.5, &|k| 62.0 + 9.0 * i as f32 + 14.0 * (k * 9.0).sin(), 420.0, 1700.0, 1.2, 0.55, 0.0); let mut b = a; for _ in 0..6 { let c = thud(&mut r, 0.05, 2400.0, 3.0, 80.0, 0.0, 100.0, 0.0); b = mix(b, &c, r.f() * 1.2, 0.35); } b }).collect());
+    put(m(VEILLEUR, 0), (0..4).map(|i| { let f0 = [150.0f32, 172.0, 138.0, 190.0][i]; let a = voice(&mut r, 0.26, &|k| f0 * (1.0 + 0.18 * (k * 3.1).sin()), 560.0, 1250.0, 0.15, 0.12, 0.01); let b = voice(&mut r, 0.34, &|k| f0 * (1.22 - 0.35 * k), 430.0, 1700.0, 0.15, 0.12, 0.01); mix(a, &b, 0.24, 0.8) }).collect());
     put(m(RODEUR, 1), (0..2).map(|_| voice(&mut r, 0.35, &|k| 190.0 - 90.0 * k, 900.0, 2300.0, 1.2, 0.5, 0.0)).collect());
     put(m(RODEUR, 2), vec![voice(&mut r, 1.4, &|k| 240.0 - 200.0 * k, 700.0, 1900.0, 1.4, 0.6, 0.1)]);
     put(m(RODEUR, 3), vec![{ let a = voice(&mut r, 0.9, &|k| 130.0 + 330.0 * k, 900.0, 2600.0, 1.3, 0.45, 0.04); let c = voice(&mut r, 0.9, &|k| 138.0 + 350.0 * k, 1100.0, 3100.0, 1.3, 0.3, 0.05); mix(a, &c, 0.02, 0.7) }]);

@@ -90,15 +90,18 @@ fn sculpt(lo: [i32; 3], hi: [i32; 3], scale: f32, seed: u32, f: F) -> Part {
 
 /// Tous les modèles, dans l'ordre de `mobs::Kind` (les variantes suivent leur espèce).
 pub fn all() -> Vec<Vec<Part>> {
-    vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare(), gardien(), leviathan()]
+    vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare(), gardien(0x2b3a66, 0x3f5488, 0xc4472f, 0xe0653c), leviathan(),
+        gardien(0xa8854a, 0xd6b878, 0x9c3a34, 0xc85a44), gardien(0x5a2f28, 0x8a4c38, 0x2c2f3c, 0x454a5c), gardien(0x1f5a58, 0x38867c, 0xe0a840, 0xf4cc78), gardien(0x4a3464, 0x70528e, 0xd8cfb8, 0xf4ecd8)]
 }
 
 pub const PHARE: usize = 10;
 pub const GARDIEN: usize = 11;
 pub const LEVIATHAN: usize = 12;
+/// Quatre métiers, même coupe que le joueur.
+pub const HABITANT: usize = 13;
 /// Le joueur vu du dehors : veilleur encapuchonné. Parties : buste, tête, bras, jambe, fanal.
-fn gardien() -> Vec<Part> {
-    let coat = |h: f32| mixc(0x2b3a66, 0x3f5488, h);
+fn gardien(ca: u32, cb: u32, sa: u32, sb: u32) -> Vec<Part> {
+    let coat = |h: f32| mixc(ca, cb, h);
     let body = sculpt([-6, 9, -5], [6, 24, 6], 1.0, 211, &|p, h| {
         let k = (24.0 - p.y) / 15.0;
         let (rx, rz) = (3.7 + 1.7 * k, 2.3 + 1.5 * k);
@@ -117,7 +120,7 @@ fn gardien() -> Vec<Part> {
             if at(p, -2, 4, -3) || at(p, 1, 4, -3) { return lum(0xffc25a, 220); }
             return px(mixc(0x7a4c33, 0x8f5d40, h));
         }
-        if p.y < 1.6 { return px(mixc(0xc4472f, 0xe0653c, h)); }
+        if p.y < 1.6 { return px(mixc(sa, sb, h)); }
         px(coat(h * 0.7 + 0.3))
     });
     let arm = sculpt([-2, -10, -2], [2, 1, 2], 1.0, 213, &|p, h| if p.y < -8.0 { px(0x8f5d40) } else if p.y < -6.8 { px(0xb98a3e) } else { px(coat(h)) });

@@ -155,3 +155,16 @@ git worktree add ..\fanal-v0.10.0 v0.10.0; & ..\fanal-v0.10.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.11.0 v0.11.0; & ..\fanal-v0.11.0\Fanal.exe
 ```
+
+## v0.12.0 — Ramener la vie
+
+- **Heure** : 15:48 · **écoulé** : 2 h 14
+- **Visible** : les hameaux en ruine sont éteints. Rallumez leurs lampadaires et **trois habitants reviennent**, lampe à la main : ils flânent le jour, veillent autour du puits la nuit, vous saluent d'un mot. L'encre n'approche plus du lieu. Quatre métiers (moulin, forge, optique, cartes) proposent un **troc** renouvelé chaque aube ; le cartographe situe phares et épaves inconnus. Dix-septième étape du carnet.
+- **Captures en plus** : `captures/v0.12.0-hameau.png`, `captures/v0.12.0-hameau-nuit.png`, `captures/v0.12.0-troc.png`.
+- **Tests** : `--test hameau` 9/9 (rallumage, promenade, conversation, prix et limite du jour, renseignements, reprise) et les douze scénarios précédents sans échec.
+- **Défauts connus** : les habitants ne réparent pas leurs maisons et ne dorment pas ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.12.0 v0.12.0; & ..\fanal-v0.12.0\Fanal.exe
+```

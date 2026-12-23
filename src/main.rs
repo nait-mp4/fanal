@@ -29,6 +29,7 @@ mod tests;
 mod textures;
 mod tools;
 mod truelle;
+mod hameaux;
 mod optique;
 mod ui;
 mod world;

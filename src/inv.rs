@@ -163,6 +163,9 @@ impl BagUi {
         if open == Open::Book {
             return self.carnet(ui, g, inp);
         }
+        if let Open::Troc(c, m) = open {
+            return self.troc(ui, g, c, m);
+        }
         if let Open::Phare(p) = open {
             return self.voyage(ui, g, inp, p);
         }

@@ -28,6 +28,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "grotte" => grotte(b),
         "batir" => batir(b),
         "rayon" => rayon(b),
+        "hameau" => hameau(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
         _ => {
             println!("scénario inconnu");
@@ -823,6 +824,99 @@ fn levi(b: &mut Bot) {
     b.check("posé, il protège 48 blocs, et cela survit au rechargement", !before && w1 && !w2 && kept && id(s) == COEUR_AUBE);
 }
 /// Lentilles et veilleuses : la lumière canalisée.
+fn hameau(b: &mut Bot) {
+    use crate::hameaux as ham;
+    let mut g = Game::create("Essai hameau", "fanal", false, 6);
+    g.meta.tips = 6;
+    let c = [-46, 78, -52];
+    g.pl.pos = DVec3::new(c[0] as f64 + 3.5, c[1] as f64 + 3.0, c[2] as f64 + 3.5);
+    g.pl.prev = g.pl.pos;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    b.g().freeze_time = true;
+    b.g().time = env_time(1, 12.0);
+    b.hold(&[], 1.0);
+    let l = ham::lampadaires(&b.g().world.gen, c);
+    let posts: Vec<IVec3> = l.into_iter().filter(|q| id(b.g().world.get(q.x, q.y - 1, q.z)) == PL_SAULE).collect();
+    let v = |b: &mut Bot| b.g().mobs.iter().filter(|m| m.k == crate::mobs::VEILLEUR).count();
+    let n0 = v(b);
+    b.check(&format!("hameau éteint : {} lampadaires, {n0} habitant", posts.len()), !posts.is_empty() && n0 == 0 && b.a.game.as_ref().unwrap().meta.habites.is_empty());
+    for q in &posts { b.g().put(*q, LANTERNE as u16); }
+    b.hold(&[], 1.2);
+    let n = v(b);
+    let set = b.g().meta.habites.clone();
+    b.check(&format!("tous rallumés : le hameau revit, {n} habitants"), set == vec![c] && n == 3);
+    let w = b.g().warded(DVec3::new(c[0] as f64, c[1] as f64, c[2] as f64 + 20.0));
+    b.check("l'encre n'y monte plus", w);
+    // ils flânent sans s'éloigner ni se noyer
+    b.g().pl.pos += DVec3::Y * 30.0;
+    b.g().pl.fly = true;
+    let a: Vec<DVec3> = b.g().mobs.iter().filter(|m| m.k == crate::mobs::VEILLEUR).map(|m| m.p).collect();
+    let mut loin: f64 = 0.0;
+    let mut pas: f64 = 0.0;
+    for _ in 0..40 {
+        b.hold(&[], 0.5);
+        b.g().pl.pos.y = c[1] as f64 + 33.0;
+        for (i, m) in b.g().mobs.iter().filter(|m| m.k == crate::mobs::VEILLEUR).enumerate() {
+            loin = loin.max((m.p.x - c[0] as f64).hypot(m.p.z - c[2] as f64));
+            pas = pas.max(a.get(i).map_or(0.0, |a| (m.p - *a).length()));
+        }
+    }
+    let n = v(b);
+    b.check(&format!("ils se promènent ({pas:.1} blocs) sans quitter le hameau ({loin:.1})"), n == 3 && pas > 2.0 && loin < 20.0);
+    // conversation : viser et clic droit
+    b.g().pl.fly = false;
+    b.g().inv = vec![Stack::default(); 36];
+    let p = b.g().mobs.iter().find(|m| m.k == crate::mobs::VEILLEUR).unwrap().p;
+    let o = [DVec3::X, -DVec3::X, DVec3::Z, -DVec3::Z].into_iter().map(|d| p + d * 1.8 + DVec3::Y * 0.1).find(|q| { let q = q.floor().as_ivec3(); (0..2).all(|k| !def(b.a.game.as_ref().unwrap().world.get(q.x, q.y + k, q.z)).solid) }).unwrap_or(p + DVec3::X * 1.8);
+    b.g().pl.pos = o;
+    b.g().pl.prev = o;
+    b.g().pl.vel = Default::default();
+    b.g().pl.peak = o.y;
+    b.g().hp = 20.0;
+    b.hold(&[], 0.2);
+    let vie = b.g().hp;
+    let p = b.g().mobs.iter().filter(|m| m.k == crate::mobs::VEILLEUR).min_by(|a, b| (a.p - o).length().total_cmp(&(b.p - o).length())).unwrap().p;
+    b.look_at(p + DVec3::Y * 1.3);
+    b.hold(&[], 0.05);
+    b.mouse(false, 0.02);
+    let t = b.g().open;
+    b.check(&format!("un clic ouvre le troc ({t:?}, vie {vie})"), matches!(t, Some(crate::survie::Open::Troc(q, _)) if q == c));
+    b.g().open = None;
+    // troc : prix exact, limite du jour, renouvellement à l'aube
+    let m = ham::habitants(c)[0];
+    let ((a, n), (r, k)) = ham::offres(m)[1];
+    b.g().inv[0] = Stack::new(a, 1);
+    let sans = b.g().troquer(c, m, 1);
+    b.g().inv[0] = Stack::default();
+    crate::items::give(&mut b.g().inv, Stack::new(a, n * 6));
+    let mut faits = 0;
+    while b.g().troquer(c, m, 1) { faits += 1; }
+    let (ra, rr) = (crate::items::count(&b.g().inv, &|i| i == a), crate::items::count(&b.g().inv, &|i| i == r));
+    b.check(&format!("troc : refus sans le prix, puis {faits} échanges, {rr} reçus, {ra} restants"), !sans && faits == ham::PAR_JOUR as u32 && rr == faits * k as u32 && ra == n as u32 * 2);
+    b.g().time = env_time(2, 12.0);
+    let neuf = b.g().restant(c, m, 1);
+    b.check(&format!("le lendemain, {neuf} échanges de nouveau"), neuf == ham::PAR_JOUR);
+    // renseignements du cartographe
+    let vus = b.g().meta.seen.len() + b.g().meta.lieux.len();
+    b.g().inv[20] = Stack::new(crate::items::ECLAT, 8);
+    let (x, y) = (b.g().troquer(c, 3, 3), b.g().troquer(c, 3, 4));
+    let d = b.g().meta.seen.len() + b.g().meta.lieux.len() - vus;
+    b.check(&format!("le cartographe situe un phare et une épave ({d} lieux)"), x && y && d == 2);
+    // reprise
+    b.g().save();
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai hameau").expect("monde listé");
+    let ok = mt.habites == vec![c] && !mt.troc.is_empty();
+    let g = Game::open(Some(dir), mt, 6);
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.hold(&[], 1.5);
+    let n = v(b);
+    b.check(&format!("après reprise, {n} habitants attendent"), ok && n == 3);
+}
 fn rayon(b: &mut Bot) {
     let mut g = Game::create("Essai rayon", "fanal", false, 6);
     g.meta.tips = 6;

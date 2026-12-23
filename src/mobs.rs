@@ -19,7 +19,9 @@ pub const RAIE: u8 = 4;
 pub const RODEUR: u8 = 5;
 pub const SOUFFLEUR: u8 = 6;
 pub const CARAPIER: u8 = 7;
-pub const NAMES: [&str; 8] = ["Moutelle", "Échassier", "Lampyre", "Argentine", "Raie céleste", "Rôdeur d'encre", "Souffleur", "Carapier"];
+/// Habitant d'un hameau rallumé.
+pub const VEILLEUR: u8 = 8;
+pub const NAMES: [&str; 9] = ["Moutelle", "Échassier", "Lampyre", "Argentine", "Raie céleste", "Rôdeur d'encre", "Souffleur", "Carapier", "Veilleur"];
 const STEP: f32 = 1.0 / 60.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -56,6 +58,7 @@ pub struct Mob {
     pub hurt: f32,
     pub dead: f32,
     pub tame: bool,
+    pub home: [i32; 3],
     pub seed: f32,
     lift: f32,
     side: f32,
@@ -79,11 +82,12 @@ pub fn body(k: u8) -> (f64, f64, f32) {
         ARGENTINE => (0.16, 0.35, 2.0),
         RODEUR => (0.36, 2.25, 18.0),
         SOUFFLEUR => (0.52, 1.15, 12.0),
+        VEILLEUR => (0.30, 1.85, 20.0),
         _ => (0.70, 1.05, 26.0),
     }
 }
 pub fn hostile(k: u8) -> bool {
-    k >= RODEUR
+    (RODEUR..=CARAPIER).contains(&k)
 }
 fn fwd(yaw: f32) -> Vec3 {
     Vec3::new(-yaw.sin(), 0.0, -yaw.cos())
@@ -101,7 +105,7 @@ impl Mob {
     pub fn new(k: u8, p: DVec3, seed: f32) -> Mob {
         Mob {
             k, var: 0, p, prev: p, vel: Vec3::ZERO, yaw: seed * TAU, hp: body(k).2, ground: false, st: if k == RODEUR { St::Rise } else { St::Idle }, st_t: 0.0, age: 0.0,
-            walk: seed * 9.0, amp: 0.0, goal: p, hurt: 0.0, dead: 0.0, tame: false, seed, lift: 0.0, side: if seed > 0.5 { 1.0 } else { -1.0 }, cool: 1.0, a: 0.0,
+            walk: seed * 9.0, amp: 0.0, goal: p, hurt: 0.0, dead: 0.0, tame: false, home: [0; 3], seed, lift: 0.0, side: if seed > 0.5 { 1.0 } else { -1.0 }, cool: 1.0, a: 0.0,
             size: 0.88 + 0.24 * (seed * 7.3).fract(), wet: false, bump: false,
         }
     }
@@ -114,6 +118,9 @@ impl Mob {
             self.st = s;
             self.st_t = 0.0;
         }
+    }
+    pub fn face(&mut self, d: Vec3) {
+        self.turn(yaw_of(d), 0.08);
     }
     fn turn(&mut self, to: f32, rate: f32) {
         self.yaw += wrap(to - self.yaw).clamp(-rate, rate);
@@ -210,6 +217,12 @@ impl Game {
                     RODEUR => self.think_rodeur(m),
                     SOUFFLEUR => self.think_souffleur(m),
                     CARAPIER => self.think_carapier(m),
+                    VEILLEUR => {
+                        let w = self.think_veilleur(m);
+                        let v = if w == Vec3::ZERO { w } else { self.steer(m, w.normalize(), 2, 99.0) * w.length() };
+                        if v != Vec3::ZERO { m.turn(yaw_of(v), 0.09); }
+                        self.walk_phys(m, v, 0.0);
+                    }
                     _ => {}
                 }
             }
@@ -267,7 +280,7 @@ impl Game {
         let was = m.ground;
         m.ground = r.hit[1] && m.vel.y <= 0.0 || r.stepped > 0.0;
         if r.hit[1] {
-            if !was && m.vel.y < -14.0 && m.dead == 0.0 && !hostile(m.k) && m.k != ECHASSIER {
+            if !was && m.vel.y < -14.0 && m.dead == 0.0 && !hostile(m.k) && m.k != ECHASSIER && m.k != VEILLEUR {
                 m.hp -= (-m.vel.y - 13.0) * 0.6;
                 m.hurt = 1.0;
                 if m.hp <= 0.0 { m.dead = 0.01; }
@@ -279,7 +292,7 @@ impl Game {
         if r.hit[2] { m.vel.z *= 0.3; }
         let v = Vec3::new(m.vel.x, 0.0, m.vel.z).length();
         m.amp += ((v / 3.0).min(1.0) - m.amp) * 0.16;
-        let stride = match m.k { MOUTELLE => 4.6, ECHASSIER => 2.1, RODEUR => 2.6, _ => 5.0 };
+        let stride = match m.k { MOUTELLE => 4.6, ECHASSIER => 2.1, RODEUR => 2.6, VEILLEUR => 3.4, _ => 5.0 };
         let before = (m.walk / PI).floor();
         m.walk += v * stride * STEP;
         if m.ground && v > 0.8 && (m.walk / PI).floor() != before && m.dead == 0.0 {
@@ -691,6 +704,11 @@ impl Game {
     }
     /// Porte un coup ; la force dépend du temps laissé entre deux coups.
     pub fn strike(&mut self, i: usize) {
+        if self.mobs[i].k == VEILLEUR {
+            // on ne lève pas la main sur qui a rallumé sa fenêtre
+            self.swing = 1.0;
+            return;
+        }
         let k = (self.hit_t / 0.42).min(1.0);
         self.hit_t = 0.0;
         self.swing = 1.0;
@@ -793,6 +811,7 @@ impl Game {
     }
     /// Clic droit sur une bête : la nourrir.
     pub fn pet(&mut self, i: usize) -> bool {
+        if self.mobs[i].k == VEILLEUR { self.parler(i); return true; }
         if self.mobs[i].k != MOUTELLE || self.held().id != items::BAIES || self.mobs[i].tame && self.mobs[i].hp >= 8.0 {
             return false;
         }
@@ -947,7 +966,7 @@ impl Game {
             let p = m.prev.lerp(m.p, al);
             let rel = (p - cam).as_vec3();
             if rel.length() > 110.0 { continue; }
-            let rig = &rigs[if m.k == MOUTELLE && m.var > 0 { 7 + m.var as usize } else { m.k as usize }];
+            let rig = &rigs[if m.k == VEILLEUR { crate::sculpt::HABITANT + m.var.min(3) as usize } else if m.k == MOUTELLE && m.var > 0 { 7 + m.var as usize } else { m.k as usize }];
             let mut w = Mat4::from_translation(rel - Vec3::Y * m.lift) * Mat4::from_rotation_y(m.yaw) * Mat4::from_scale(Vec3::splat(m.size));
             let mut tint = Vec4::ZERO;
             if m.hurt > 0.0 { tint = Vec4::new(1.0, 0.16, 0.12, m.hurt * 0.6); }
@@ -1038,6 +1057,22 @@ fn pose(m: &Mob, clock: f32) -> Vec<(usize, Mat4)> {
     let ease = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
     let mut o = Vec::with_capacity(16);
     match m.k {
+        VEILLEUR => {
+            let bob = (w * 2.0).cos().abs() * 0.5 * a;
+            let b = t(0.0, bob + 0.12 * (c * 1.6).sin(), 0.0) * rx(-0.08 * a);
+            o.push((0, b));
+            let look = (c * 0.37).sin().powi(3) * 0.7 * (1.0 - a);
+            o.push((1, b * t(0.0, 23.0, 0.0) * ry(look) * rx(0.06 * (c * 0.9).sin())));
+            let sw = w.sin() * 0.7 * a;
+            o.push((2, b * t(5.4, 22.5, 0.0) * rx(sw + 0.05 * (c * 1.3).sin())));
+            // la main gauche tient la lampe
+            let l = b * t(-5.4, 22.5, 0.0) * rx(0.80 + 0.05 * (c * 2.0).sin());
+            o.push((2, l));
+            o.push((4, l * t(0.0, -9.5, -0.5) * rx(-0.80 + 0.10 * (c * 3.1).sin() + 0.25 * sw)));
+            let ls = w.sin() * 0.75 * a;
+            o.push((3, t(2.1, 10.0, 0.0) * rx(ls)));
+            o.push((3, t(-2.1, 10.0, 0.0) * rx(-ls)));
+        }
         MOUTELLE => {
             let run = (a - 0.55).max(0.0) * 2.0;
             let bob = (w * 2.0).sin().abs() * a * 0.9;
