@@ -212,6 +212,20 @@ pub fn run(args: &[String]) -> i32 {
                 crate::mobs::parade(g, &k, o.nums("--allure").map_or(0.0, |a| a[0] as f32));
                 if !o.has("--vivant") { g.mob_acc = -1e9; }
             }
+            if let Some(n) = o.nums("--nef") {
+                g.demo_nef(DVec3::new(n[0], n[1], n[2]), n.get(3).map_or(0, |t| *t as u32), glam::Vec3::ZERO);
+            }
+            if o.has("--barre") {
+                // pilote à bord, caméra reculée
+                let i = g.nefs.len() - 1;
+                g.pl.pos = g.nefs[i].pos + DVec3::new(0.5, 0.02, 1.5);
+                g.pl.prev = g.pl.pos;
+                g.pl.fly = false;
+                g.helm = Some(i);
+            }
+            if o.has("--dehors") {
+                g.outside = true;
+            }
             if o.has("--phare") {
                 // premier phare, allumé
                 let f = crate::ruins::first(&g.world.gen);

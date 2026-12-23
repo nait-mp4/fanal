@@ -59,3 +59,16 @@ git worktree add ..\fanal-v0.3.0 v0.3.0; & ..\fanal-v0.3.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.4.0 v0.4.0; & ..\fanal-v0.4.0\Fanal.exe
 ```
+
+## v0.5.0 — Ce que vous bâtissez peut voler
+
+- **Heure** : 14:41 · **écoulé** : 1 h 07
+- **Visible** : la **nef**. Un Cœur d'aéronef posé sur une construction soulève tous les blocs façonnés qui la composent, jusqu'à 2 400 : planches, pierre taillée, verre, laine, tuiles, coffres et fourneaux avec leur contenu. On pilote, on lâche la barre pour marcher sur le pont en plein vol, on vire par quarts de tour, on écarte les feuillages, on heurte le relief. **C** amarre : la nef redevient des blocs ordinaires, que l'on modifie avant de repartir. Vue extérieure (**T**) et veilleur encapuchonné sculpté pour le jeu.
+- **Capture en plus** : `captures/v0.5.0-nef.png`.
+- **Tests** : `--test base` 14/14, `survie` 19/19, `betes` 11/11, `phare` 11/11, `nef` 11/11 (décollage de 418 blocs, montée, 21 blocs/s, marche en vol, virage, sauvegarde en plein ciel, atterrissage sans traverser le sol, amarrage, contenu du coffre, rechargement).
+- **Défauts connus** : les troncs bruts et la pierre naturelle restent au sol (il faut des blocs façonnés) ; une nef ne porte pas de lumière sur le décor au-delà d'une seule source ; herbes hautes pâles de près ; horizon laiteux en fin de journée.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.5.0 v0.5.0; & ..\fanal-v0.5.0\Fanal.exe
+```

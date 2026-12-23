@@ -46,6 +46,7 @@ pub struct Meta {
     pub phares: Vec<[i32; 3]>,
     pub seen: Vec<[i32; 3]>,
     pub tips: u8,
+    pub nefs: Vec<crate::nef::NefS>,
 }
 /// Bête paisible conservée avec le monde.
 #[derive(Serialize, Deserialize, Clone)]
@@ -62,7 +63,7 @@ impl Default for Meta {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0,
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![],
         }
     }
 }
@@ -146,6 +147,9 @@ pub struct Game {
     pub near_ph: Vec<([i32; 3], bool)>,
     ph_t: f32,
     pub hop: f32,
+    pub nefs: Vec<crate::nef::Nef>,
+    pub helm: Option<usize>,
+    pub outside: bool,
 }
 
 pub fn slug(n: &str) -> String {
@@ -209,7 +213,7 @@ impl Game {
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
             open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0,
             mobs: meta.mobs.iter().map(|s| { let mut m = crate::mobs::Mob::new(s.k, DVec3::from(s.p), s.seed); m.var = s.var; m.hp = s.hp; m.tame = s.tame; m }).collect(),
-            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, near_ph: vec![], ph_t: 0.0, hop: 0.0, meta,
+            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, near_ph: vec![], ph_t: 0.0, hop: 0.0, nefs: meta.nefs.iter().map(crate::nef::Nef::load).collect(), helm: None, outside: false, meta,
         }
     }
     pub fn save(&mut self) {
@@ -229,6 +233,7 @@ impl Game {
         self.meta.furnaces = self.furnaces.iter().map(|(k, v)| (*k, v.clone())).collect();
         self.meta.dusk_day = self.dusk_day;
         self.meta.deaths = self.deaths;
+        self.meta.nefs = self.nefs.iter().map(|n| n.store()).collect();
         self.meta.mobs = self.mobs.iter().filter(|m| m.k <= crate::mobs::ECHASSIER && m.dead == 0.0).map(|m| Beast { k: m.k, var: m.var, p: m.p.into(), hp: m.hp, tame: m.tame, seed: m.seed }).collect();
         if self.hp <= 0.0 {
             // mort au moment de quitter : on reprendra au point de retour
@@ -292,7 +297,8 @@ impl Game {
         if inp.wheel != 0.0 {
             self.sel = (self.sel as i32 - inp.wheel.signum() as i32).rem_euclid(9) as usize;
         }
-        if inp.hit(K::KeyR) && self.held().id < 256 && blocks::def(self.held().id).sculpt {
+        self.helm_keys(inp);
+        if inp.hit(K::KeyR) && self.helm.is_none() && self.held().id < 256 && blocks::def(self.held().id).sculpt {
             let d = if inp.down(K::ShiftLeft) { 7 } else { 1 };
             self.shape = (self.shape + d) % 8;
             self.shape_t = 1.6;
@@ -324,7 +330,12 @@ impl Game {
         while self.acc >= DT {
             self.acc -= DT;
             if here {
-                self.pl.step(&self.world, &w, &g, &[], DVec3::ZERO);
+                let p0 = self.pl.pos;
+                self.nefs_step(&w, DT);
+                let own = if self.helm.is_some() { Wish::default() } else { w };
+                let near = if self.nefs.is_empty() { vec![] } else { let b = self.pl.aabb(); self.nef_boxes(&Aabb { a: b.a - DVec3::splat(1.0), b: b.b + DVec3::splat(1.0) }) };
+                self.pl.step(&self.world, &own, &g, &near, DVec3::ZERO);
+                self.pl.prev = p0;
             }
             w.jump_edge = false;
         }
@@ -334,6 +345,7 @@ impl Game {
         self.drops_step(dt);
         self.furnaces_step(dt);
         self.mobs_step(dt);
+        self.nef_fx(dt);
         self.ph_t -= dt;
         if self.ph_t < 0.0 {
             self.ph_t = 0.7;
@@ -404,6 +416,22 @@ impl Game {
                     self.sel = k;
                 } else {
                     self.inv[self.sel] = Stack::new(i, 64);
+                }
+            }
+        }
+        // nef : le cœur donne la barre, la coque arrête les coups
+        if !self.nefs.is_empty() {
+            if let Some((i, _, s, t)) = self.nef_aim(5.0) {
+                if self.aim.as_ref().map_or(true, |h| t < h.t) {
+                    if inp.rmb_p && id(s) == COEUR {
+                        self.helm = if self.helm.is_some() { None } else { Some(i) };
+                        self.swing = 1.0;
+                        self.say(if self.helm.is_some() { "À la barre." } else { "Barre lâchée." });
+                    } else if inp.rmb_p || inp.lmb_p {
+                        self.say("Amarrez la nef (C) pour la modifier ou ouvrir ses coffres.");
+                    }
+                    self.breaking = None;
+                    return;
                 }
             }
         }
@@ -706,6 +734,16 @@ impl Game {
         let a = self.pl.bob_amt;
         let (s, c) = self.pl.yaw.sin_cos();
         let side = (b * 1.0).sin() * 0.035 * a;
+        if self.outside {
+            // recule jusqu'au premier obstacle
+            let far = self.helm.map_or(4.2, |i| { let n = &self.nefs[i]; 7.0 + (n.hi - n.lo).as_vec3().length() * 0.9 });
+            let d = -self.pl.dir();
+            let up = if self.helm.is_some() { 2.5 } else { 0.25 };
+            pos.y += up;
+            let t = raycast(pos, d, far + 0.4, false, &|x, y, z| self.world.get(x, y, z), &|s, _, _, _| blocks::def(s).solid && blocks::def(s).kind != Kind::Leaves).map_or(far, |h| (h.t - 0.4).max(0.3));
+            pos += (d * t).as_dvec3();
+            return Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: 0.0, fov: (fov + 7.0 * self.fov_kick).to_radians() };
+        }
         pos += DVec3::new((c * side) as f64, (-(b * 1.0).cos().abs() * 0.05 * a) as f64, (-s * side) as f64);
         Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: self.kick + (self.clock * 47.0).sin() * 0.03 * self.quake + self.pl.tilt + (b).sin() * 0.0022 * a, fov: (fov + 7.0 * self.fov_kick).to_radians() }
     }
@@ -751,21 +789,25 @@ impl Game {
         self.drop_geo(r, cp, &mut ents);
         self.mob_geo(&r.rigs, cp, &mut ents);
         self.phare_geo(&r.rigs, cp, &mut ents);
+        self.nef_geo(r, cp, &mut ents);
+        self.gardien_geo(&r.rigs, cp, &mut ents);
         let mut view_ents = vec![];
-        if show_hand {
+        if show_hand && !self.outside {
             self.hand(r, &cam, &mut view_ents);
         }
         let (lvl, dens) = env::ink(self.time);
         let gl = self.glow();
-        let lantern = (gl.r > 0.0).then(|| {
+        // à bord, le cœur éclaire à défaut de fanal
+        let ship = self.helm.or_else(|| self.nefs.iter().position(|n| n.hold().hits(&self.pl.aabb()))).map(|i| { let n = &self.nefs[i]; n.prev.lerp(n.pos, self.alpha as f64) + DVec3::new(0.5, 1.4, 0.5) });
+        let lantern = if let (Some(p), true) = (ship, gl.r <= 0.0) { Some(((p - cp).as_vec3(), 15.0, Vec3::new(0.8, 1.15, 1.35))) } else { (gl.r > 0.0).then(|| {
             let k = 0.94 + 0.06 * (self.clock * 9.0).sin() * (self.clock * 5.3).cos();
             ((gl.pos - cp).as_vec3(), gl.r, if gl.r > 12.0 { Vec3::new(1.75, 1.6, 1.25) } else { Vec3::new(1.6, 1.08, 0.58) } * k)
-        });
+        }) };
         let eb = cp.floor().as_ivec3();
         let open = self.world.sky_light(eb.x, eb.y, eb.z) as f32 / 15.0;
         Frame {
             time: self.clock, sky: env::sky(self.time), lantern,
-            lamps: self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w)).collect(),
+            lamps: self.nef_lamps(cp).into_iter().chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
             underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, open, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
             beacons: self.beacons(cp),
             far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents, view_ents, parts, ui: vec![], cam,

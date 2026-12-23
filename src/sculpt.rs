@@ -90,10 +90,43 @@ fn sculpt(lo: [i32; 3], hi: [i32; 3], scale: f32, seed: u32, f: F) -> Part {
 
 /// Tous les modèles, dans l'ordre de `mobs::Kind` (les variantes suivent leur espèce).
 pub fn all() -> Vec<Vec<Part>> {
-    vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare()]
+    vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare(), gardien()]
 }
 
 pub const PHARE: usize = 10;
+pub const GARDIEN: usize = 11;
+/// Le joueur vu du dehors : veilleur encapuchonné. Parties : buste, tête, bras, jambe, fanal.
+fn gardien() -> Vec<Part> {
+    let coat = |h: f32| mixc(0x2b3a66, 0x3f5488, h);
+    let body = sculpt([-6, 9, -5], [6, 24, 6], 1.0, 211, &|p, h| {
+        let k = (24.0 - p.y) / 15.0;
+        let (rx, rz) = (3.7 + 1.7 * k, 2.3 + 1.5 * k);
+        let d = (p.x / rx).powi(2) + ((p.z - 0.3) / rz).powi(2);
+        if d > 1.0 { return None; }
+        if p.y > 14.0 && p.y < 15.6 { return if p.x.abs() < 1.2 && p.z < 0.0 { px(0xe8b04c) } else { px(0x5f3a22) }; }
+        if p.y < 10.4 { return px(mixc(0xb98a3e, 0xd9ab58, h)); }
+        if p.z < -0.6 && p.x.abs() < 0.8 { return px(0xb98a3e); }
+        px(coat(h))
+    });
+    let head = sculpt([-5, 0, -5], [5, 11, 6], 1.0, 212, &|p, h| {
+        let hood = ell(p, vec3(0.0, 4.2, 0.3), vec3(4.4, 4.9, 4.5)).min(cap(p, vec3(0.0, 7.0, 1.0), vec3(0.0, 8.6, 4.4), 2.2, 0.7));
+        if hood > 0.0 { return None; }
+        if p.z < -2.0 && p.x.abs() < 3.0 && p.y > 1.4 && p.y < 7.2 {
+            if p.z < -3.2 { return None; }
+            if at(p, -2, 4, -3) || at(p, 1, 4, -3) { return lum(0xffc25a, 220); }
+            return px(mixc(0x7a4c33, 0x8f5d40, h));
+        }
+        if p.y < 1.6 { return px(mixc(0xc4472f, 0xe0653c, h)); }
+        px(coat(h * 0.7 + 0.3))
+    });
+    let arm = sculpt([-2, -10, -2], [2, 1, 2], 1.0, 213, &|p, h| if p.y < -8.0 { px(0x8f5d40) } else if p.y < -6.8 { px(0xb98a3e) } else { px(coat(h)) });
+    let leg = sculpt([-2, -10, -2], [2, 0, 2], 1.0, 214, &|p, h| if p.y < -6.0 { px(mixc(0x4a2f20, 0x5f3e2a, h)) } else { px(mixc(0x6a5a4a, 0x7a6a58, h)) });
+    let lamp = sculpt([-2, -8, -2], [2, 0, 2], 1.0, 215, &|p, _| {
+        if p.y > -2.0 { return (p.x.abs() < 1.0 && p.z.abs() < 1.0).then(|| Px(0xb98a3e, 0, false)); }
+        if p.y > -3.0 || p.y < -7.0 || p.x.abs() > 1.0 && p.z.abs() > 1.0 { px(0xc99a48) } else { lum(0xffd27a, 255) }
+    });
+    vec![body, head, arm, leg, lamp]
+}
 /// Silhouette lointaine d'un phare, un voxel par bloc.
 fn phare() -> Vec<Part> {
     let v = sculpt([-8, -10, -8], [8, 40, 8], 16.0, 91, &|p, h| {

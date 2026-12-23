@@ -814,7 +814,7 @@ impl Game {
         crate::audio::Mood {
             day, wind: (0.14 + ((e.y as f32 - 90.0) / 90.0).clamp(0.0, 0.75) + 0.2 * (self.pl.vel.length() / 18.0).min(1.0)) * open * (0.3 + 0.7 * sky),
             forest: wood * open * (0.35 + 0.65 * sky), water: (wet as f32 / 16.0).min(1.0) * 0.8, cave: deep, ink: d * open * if self.warded(e) { 0.15 } else { 1.0 } * ((lvl as f64 + 12.0 - e.y) / 14.0).clamp(0.0, 1.0) as f32,
-            under: self.pl.eye_water as u8 as f32, danger: if self.meta.creative { 0.0 } else { ((14.0 - near) / 9.0).clamp(0.0, 1.0) }, bright: sky, ..Default::default()
+            under: self.pl.eye_water as u8 as f32, engine: self.helm.map_or(0.0, |i| 0.3 + (self.nefs[i].vel.length() / 21.0).min(0.7)), danger: if self.meta.creative { 0.0 } else { ((14.0 - near) / 9.0).clamp(0.0, 1.0) }, bright: sky, ..Default::default()
         }
     }
     pub fn threat_near(&self, p: DVec3) -> bool {
@@ -823,9 +823,6 @@ impl Game {
     pub fn night_over(&mut self) {
         self.mobs.retain(|m| !hostile(m.k) || m.k == CARAPIER);
         self.shots.clear();
-    }
-    pub fn activate_heart(&mut self, _p: IVec3) -> bool {
-        false
     }
 
     // --- apparition

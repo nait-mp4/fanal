@@ -374,7 +374,7 @@ pub fn hint(i: u16) -> Option<&'static str> {
         x if x == OMBRE as u16 => "Solide seulement dans l'obscurité.",
         x if x == LANTERNE as u16 => "Clic droit : allumer, éteindre.",
         x if x == COUCHE as u16 => "Dormir la nuit, fixer le retour.",
-        x if x == COEUR as u16 => "Fait voler ce que vous bâtissez.",
+        x if x == COEUR as u16 => "Posez-le sur une coque, puis clic droit.",
         _ => return None,
     })
 }

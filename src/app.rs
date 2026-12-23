@@ -414,7 +414,7 @@ impl App {
                     self.apply = true;
                 }
                 row += 24.0;
-                for (i, l) in ["ZQSD marcher · Espace sauter · Maj s'accroupir · Ctrl courir", "Clic casser, frapper · Clic droit poser, activer, manger · R forme du bloc", "E sac · L fanal · G jeter · F voler (créatif) · F2 photo · F3 infos"].into_iter().enumerate() {
+                for (i, l) in ["ZQSD marcher · Espace sauter · Maj s'accroupir · Ctrl courir", "Clic casser, frapper · Clic droit poser, activer, manger · R forme du bloc", "E sac · L fanal · G jeter · F voler (créatif) · T vue · F2 photo · F3 infos"].into_iter().enumerate() {
                     ui.center(cx, row + i as f32 * 11.0, l, DIM);
                 }
                 if ui.button(cx - 50.0, y + 184.0, 100.0, 18.0, "Retour", true) {
@@ -533,6 +533,13 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
     if let Some(t) = g.sleeping {
         let k = (1.0 - (t - 1.5).abs() / 1.5).clamp(0.0, 1.0) * 1.6;
         ui.rect(0.0, 0.0, w, h, hex(0x05070d, k.min(1.0)));
+    }
+    if let Some(n) = g.helm.and_then(|i| g.nefs.get(i)) {
+        let s = format!("Altitude {:.0} · {:.0} blocs/s", n.pos.y - crate::gen::SEA as f64, n.vel.length());
+        ui.center(cx, h - 74.0, &s, BRASS);
+        ui.center(cx, h - 63.0, "Espace monter · Maj descendre · R virer · T vue · V lâcher · C amarrer", CREAM);
+    } else if g.nefs.iter().any(|n| n.hold().hits(&g.pl.aabb())) {
+        ui.center(cx, h - 63.0, "V prendre la barre · C amarrer", CREAM);
     }
     if g.shape_t > 0.0 {
         ui.center(cx, h - 58.0, SHAPES[g.shape as usize], [BRASS[0], BRASS[1], BRASS[2], (g.shape_t * 2.0).min(1.0)]);

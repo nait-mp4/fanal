@@ -20,6 +20,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "survie" => survie(b),
         "betes" => betes(b),
         "phare" => phare(b),
+        "nef" => nef(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -531,6 +532,109 @@ fn phare(b: &mut Bot) {
     b.load();
     let ok = b.g().meta.phares.contains(&f);
     b.check("le phare reste éveillé après rechargement", ok);
+}
+/// Aéronef : décollage, pilotage, passager libre, virage, collision, amarrage, coffre, sauvegarde en vol.
+fn nef(b: &mut Bot) {
+    use crate::items as it;
+    let g = Game::create("Essai nef", "fanal", false, 6);
+    b.a.play(g);
+    b.g().no_spawn = true;
+    b.load();
+    b.g().mobs.clear();
+    b.g().time = env_time(1, 9.0);
+    let p = arena(b, 14);
+    let h = p + IVec3::new(0, 3, -4);
+    let ship = crate::nef::esquisse();
+    for (q, s) in &ship {
+        let w = h + *q;
+        b.g().world.set(w.x, w.y, w.z, *s);
+    }
+    let chest = h + IVec3::new(1, 0, 5);
+    b.g().chests.insert((chest.x, chest.y, chest.z), vec![Stack::new(it::ECLAT, 7)]);
+    let deck = c(h) + DVec3::new(0.0, -0.49, 1.6);
+    b.g().pl.pos = deck;
+    b.g().pl.prev = deck;
+    b.g().pl.peak = deck.y;
+    b.hold(&[], 0.5);
+    b.look_at(c(h));
+    b.hold(&[], 0.05);
+    b.mouse(false, 0.03);
+    let n = b.g().nefs.first().map_or(0, |n| n.map.len());
+    let gone = ship.iter().all(|(q, _)| { let w = h + *q; b.g().world.get(w.x, w.y, w.z) == 0 });
+    let held = b.g().helm.is_some();
+    b.check(&format!("le cœur soulève {n} blocs sur {}", ship.len()), n == ship.len() && gone && held);
+    let y0 = b.g().nefs[0].pos.y;
+    b.hold(&[K::Space], 6.0);
+    b.hold(&[], 2.0);
+    let (y1, me) = (b.g().nefs[0].pos.y, b.g().pl.pos.y);
+    b.check(&format!("elle monte de {:.1} blocs avec son pilote (écart au pont {:.2})", y1 - y0, me - y1), y1 - y0 > 25.0 && (me - y1).abs() < 0.1);
+    b.g().pl.yaw = 0.0;
+    b.g().pl.pitch = 0.0;
+    let z0 = b.g().nefs[0].pos.z;
+    b.hold(&[K::KeyW, K::ControlLeft], 5.0);
+    let v = b.g().nefs[0].vel.length();
+    let z1 = b.g().nefs[0].pos.z;
+    let held = b.g().helm.is_some();
+    b.check(&format!("elle file à {v:.1} blocs/s ({:.0} blocs vers le nord)", z0 - z1), v > 15.0 && z0 - z1 > 40.0 && held);
+    // le passager marche sur le pont en vol
+    b.press(K::KeyV);
+    let r0 = b.g().pl.pos - b.g().nefs[0].pos;
+    b.hold(&[K::KeyS], 0.25);
+    let r1 = b.g().pl.pos - b.g().nefs[0].pos;
+    let held = b.g().helm.is_some();
+    b.check(&format!("on marche sur le pont en vol ({:.2} blocs)", (r1 - r0).length()), (r1 - r0).length() > 0.3 && (r1.y - r0.y).abs() < 0.05 && !held);
+    b.hold(&[], 5.0);
+    b.load();
+    // virage
+    b.press(K::KeyV);
+    let hi = b.g().nefs[0].hi - b.g().nefs[0].lo;
+    b.press(K::KeyR);
+    b.hold(&[], 1.0);
+    let ht = b.g().nefs[0].hi - b.g().nefs[0].lo;
+    let (d, held) = { let g = b.g(); ((g.pl.pos - g.nefs[0].pos).y, g.helm.is_some()) };
+    b.check(&format!("un quart de tour ({hi} → {ht}), pilote à {d:.2} du pont"), hi.x == ht.z && hi.z == ht.x && d.abs() < 0.1 && held);
+    // quatre quarts de tour rendent l'état initial
+    let ok = ship.iter().all(|(_, s)| (0..4).fold(*s, |s, _| crate::nef::turn_state(s)) == *s);
+    b.check("quatre virages redonnent chaque bloc", ok);
+    // sauvegarde en plein ciel
+    b.g().save();
+    let at = b.g().nefs[0].pos;
+    b.a.game = None;
+    let (dir, m) = list_worlds().into_iter().find(|w| w.1.name == "Essai nef").unwrap();
+    b.a.play(Game::open(Some(dir), m, 6));
+    b.g().no_spawn = true;
+    b.load();
+    b.hold(&[], 1.0);
+    let (k, e, me) = { let g = b.g(); (g.nefs.first().map_or(0, |n| n.map.len()), g.nefs.first().map_or(99.0, |n| (n.pos - at).length()), g.pl.pos.y - at.y) };
+    b.check(&format!("rechargée en vol : {k} blocs, écart {e:.2}, pilote à {me:.2} du pont"), k == ship.len() && e < 0.1 && me.abs() < 0.2);
+    // descente jusqu'à toucher
+    b.press(K::KeyV);
+    b.hold(&[K::ShiftLeft], 14.0);
+    let y2 = b.g().nefs[0].pos.y;
+    b.hold(&[K::ShiftLeft], 1.0);
+    let y3 = b.g().nefs[0].pos.y;
+    let hit = { let g = b.g(); let n = &g.nefs[0]; n.map.keys().any(|q| { let w = (n.pos + q.as_dvec3() + DVec3::splat(0.5)).floor().as_ivec3(); let s = g.world.get(w.x, w.y, w.z); def(s).solid && def(s).kind != Kind::Leaves }) };
+    b.check(&format!("le sol ou l'eau l'arrête à y = {y3:.1}, sans traverser"), (y2 - y3).abs() < 7.0 && !hit);
+    // amarrage
+    b.press(K::KeyC);
+    b.hold(&[], 0.5);
+    let left = b.g().nefs.len();
+    let me = b.g().pl.pos.floor().as_ivec3();
+    let mut heart = None;
+    for y in -4..4 { for z in -6..=6 { for x in -6..=6 { let q = me + IVec3::new(x, y, z); if id(b.g().world.get(q.x, q.y, q.z)) == COEUR { heart = Some(q); } } } }
+    b.check("amarrée : le cœur est redevenu un bloc du monde", left == 0 && heart.is_some());
+    let ok = b.g().chests.values().any(|v| v.first().map_or(false, |s| s.id == it::ECLAT && s.n == 7));
+    b.check("le coffre du bord a gardé son contenu", ok);
+    if let Some(q) = heart {
+        b.g().save();
+        b.a.game = None;
+        let (dir, m) = list_worlds().into_iter().find(|w| w.1.name == "Essai nef").unwrap();
+        b.a.play(Game::open(Some(dir), m, 6));
+        b.load();
+        let s = id(b.g().world.get(q.x, q.y, q.z)) == COEUR;
+        let none = b.g().nefs.is_empty();
+        b.check("la nef amarrée est toujours là après rechargement", s && none);
+    }
 }
 fn c_of(p: IVec3) -> DVec3 {
     c(p)

@@ -11,6 +11,7 @@ mod items;
 mod mesh;
 mod audio;
 mod phares;
+mod nef;
 mod mobs;
 mod sculpt;
 mod models;
