@@ -127,3 +127,17 @@ git worktree add ..\fanal-v0.8.0 v0.8.0; & ..\fanal-v0.8.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.9.0 v0.9.0; & ..\fanal-v0.9.0\Fanal.exe
 ```
+
+## v0.10.0 — Les mains du bâtisseur
+
+- **Heure** : 15:28 · **écoulé** : 1 h 54
+- **Visible** : on voit enfin son **bras** : poing nu qui frappe, main qui serre l'outil. Nouvel outil, la **truelle** : un clic droit prolonge toute la face visée avec le même bloc et la même forme, jusqu'à 32 d'un coup, puisés dans le sac ; un contour doré et le nombre annoncent la pose, et s'accroupir la limite à une rangée. Clic du milieu pour prendre en main le bloc visé, même en survie. Des **feuilles** tombent des arbres et se posent.
+- **Captures en plus** : `captures/v0.10.0-truelle.png`, `captures/v0.10.0-bras.png`.
+- **Tests** : les dix scénarios précédents sans échec, plus `--test batir` 5/5 (rang de mur, réserve jamais dépassée, rangée accroupie, joueur jamais emmuré, clic du milieu).
+- **Corrigé** : les herbes hautes bouchaient la vue au départ, elles s'effacent maintenant devant l'œil ; les conseils chevauchaient la boussole ; trame visible dans les rais sous-marins. README complet avec commandes et première journée.
+- **Défauts connus** : la pose à la truelle ne s'annule pas ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.10.0 v0.10.0; & ..\fanal-v0.10.0\Fanal.exe
+```

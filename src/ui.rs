@@ -147,6 +147,16 @@ impl<'a> Ui<'a> {
             x += (g.2 + 1.0) * k;
         }
     }
+    /// Coupe un texte en lignes d'une largeur donnée.
+    pub fn wrap(&self, t: &str, w: f32) -> Vec<String> {
+        let mut v = vec![String::new()];
+        for m in t.split(' ') {
+            let l = v.last_mut().unwrap();
+            let k = if l.is_empty() { m.to_string() } else { format!("{l} {m}") };
+            if !l.is_empty() && self.width(&k) > w { v.push(m.into()); } else { *l = k; }
+        }
+        v
+    }
     pub fn center(&mut self, x: f32, y: f32, t: &str, c: Col) {
         let w = self.width(t);
         self.text((x - w / 2.0).round(), y, t, c);

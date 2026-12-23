@@ -553,7 +553,7 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
         if let Some(i) = g.goal() {
             ui.rect(6.0, 8.0, 3.0, 3.0, BRASS);
             ui.text(12.0, 6.0, crate::carnet::PAS[i].0, [0.88, 0.80, 0.62, 0.9]);
-            if g.meta.played < 90.0 { ui.text(12.0 + ui.width(crate::carnet::PAS[i].0) + 8.0, 6.0, "J : carnet", DIM); }
+            if g.meta.played < 90.0 && 70.0 + ui.width(crate::carnet::PAS[i].0) < cx - 98.0 { ui.text(12.0 + ui.width(crate::carnet::PAS[i].0) + 8.0, 6.0, "J : carnet", DIM); }
         }
     }
     if g.hop > 0.0 {
@@ -576,11 +576,21 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
     } else if g.nefs.iter().any(|n| n.hold().hits(&g.pl.aabb())) {
         ui.center(cx, h - 63.0, "V prendre la barre · C amarrer", CREAM);
     }
+    if !g.truelle.plan.is_empty() && g.open.is_none() {
+        let n = g.truelle.plan.len();
+        ui.center(cx, cy + 12.0, &format!("{} × {n}", items::name(id(g.truelle.s) as u16)), BRASS);
+    }
     if g.shape_t > 0.0 {
         ui.center(cx, h - 58.0, SHAPES[g.shape as usize], [BRASS[0], BRASS[1], BRASS[2], (g.shape_t * 2.0).min(1.0)]);
     }
-    for (i, (t, l)) in g.toast.iter().enumerate() {
-        ui.text(6.0, if g.levi.is_some() { 50.0 } else { 20.0 } + i as f32 * 11.0, t, [0.96, 0.94, 0.88, l.min(1.0)]);
+    let mut y = if g.levi.is_some() { 50.0 } else { 20.0 };
+    for (t, l) in &g.toast {
+        let a = l.min(1.0);
+        // la colonne s'arrête avant la boussole
+        let v = ui.wrap(t, cx - 112.0);
+        ui.rect(6.0, y + 1.0, 1.0, v.len() as f32 * 10.0 - 2.0, [BRASS[0], BRASS[1], BRASS[2], 0.8 * a]);
+        for s in &v { ui.text(11.0, y, s, [0.96, 0.94, 0.88, a]); y += 10.0; }
+        y += 4.0;
     }
     if debug {
         let p = g.pl.pos;

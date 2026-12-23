@@ -206,7 +206,7 @@ pub fn run(args: &[String]) -> i32 {
         if let Some(g) = &mut a.game {
             if o.has("--objets") {
                 use crate::items::{self as it, Stack};
-                let l = [it::tool_id(1, 0), it::tool_id(2, 1), it::tool_id(1, 3), PL_AUBIER as u16, TORCHE as u16, MOELLON as u16, it::PAIN, it::L_CUIVRE, LANTERNE as u16, it::BATON, it::HOUILLE, it::ENCRE, it::BAIES];
+                let l = [it::tool_id(1, 0), it::tool_id(2, 1), it::tool_id(1, 3), PL_AUBIER as u16, TORCHE as u16, MOELLON as u16, it::PAIN, it::L_CUIVRE, LANTERNE as u16, it::TRUELLE, it::BATON, it::HOUILLE, it::ENCRE, it::BAIES];
                 for (i, k) in l.into_iter().enumerate() {
                     g.inv[i] = Stack::new(k, if it::max_stack(k) == 1 { 1 } else { 5 + i as u16 * 4 });
                 }
@@ -214,6 +214,8 @@ pub fn run(args: &[String]) -> i32 {
                 g.equipped = [Stack::new(it::MANTEAU_F + 1, 1), Stack::new(it::FANAL, 1)];
                 (g.hp, g.food) = (13.0, 15.0);
             }
+            // case tenue et avancement du coup
+            if let Some(v) = o.nums("--main") { g.sel = v[0] as usize; if v.len() > 1 { g.swing = v[1] as f32; } }
             if o.has("--plateau") {
                 let c = g.pl.pos.floor().as_ivec3();
                 for z in -16..=16 {

@@ -26,6 +26,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "levi" => levi(b),
         "partie" => partie(b),
         "grotte" => grotte(b),
+        "batir" => batir(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -818,6 +819,63 @@ fn levi(b: &mut Bot) {
     b.load();
     let s = b.g().world.get(q.x, q.y, q.z);
     b.check("posé, il protège 48 blocs, et cela survit au rechargement", !before && w1 && !w2 && kept && id(s) == COEUR_AUBE);
+}
+/// Truelle, clic du milieu : les gestes du bâtisseur.
+fn batir(b: &mut Bot) {
+    use crate::items as it;
+    let mut g = Game::create("Essai batir", "fanal", false, 5);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    let p = arena(b, 9);
+    let pl = PL_AUBIER as u16;
+    // une rangée de cinq planches devant le joueur
+    for x in -2..=2 { b.g().world.set(p.x + x, p.y, p.z - 3, pl); }
+    b.g().inv[0] = Stack::new(it::TRUELLE, 1);
+    b.g().inv[20] = Stack::new(pl, 12);
+    b.g().sel = 0;
+    let n = |b: &mut Bot| it::count(&b.g().inv, &|i| i == PL_AUBIER as u16);
+    let row = |b: &mut Bot, y: i32, z: i32| (-2..=2).filter(|x| b.g().world.get(p.x + x, p.y + y, p.z + z) == PL_AUBIER as u16).count();
+    b.look_at(c(p + IVec3::new(0, 0, -3)) + DVec3::Y * 0.5);
+    b.hold(&[], 0.1);
+    let plan = b.g().truelle.plan.len();
+    b.check(&format!("la truelle annonce {plan} blocs sur la rangée"), plan == 5);
+    b.mouse(false, 0.02);
+    b.hold(&[], 0.4);
+    let (r, k) = (row(b, 1, -3), n(b));
+    b.check(&format!("un clic monte le mur d'un rang ({r} posés, {k} planches restantes)"), r == 5 && k == 7);
+    // face avant du mur : 10 cases visibles, 7 planches en réserve
+    b.look_at(c(p + IVec3::new(0, 1, -3)) + DVec3::Z * 0.5);
+    b.hold(&[], 0.1);
+    let plan = b.g().truelle.plan.len();
+    b.mouse(false, 0.02);
+    b.hold(&[], 0.5);
+    let (r, k) = (row(b, 0, -2) + row(b, 1, -2), n(b));
+    b.check(&format!("jamais plus que la réserve ({plan} annoncés, {r} posés, {k} restantes)"), plan == 7 && r == 7 && k == 0);
+    // accroupi : une seule rangée sur un sol, sans emmurer le joueur
+    for x in -3..=3 { for z in -1..=3 { b.g().world.set(p.x + x, p.y - 1, p.z + z, ROCHE as u16); } }
+    b.g().inv[20] = Stack::new(ROCHE as u16, 40);
+    b.g().pl.yaw = std::f32::consts::PI;
+    b.hold(&[K::ShiftLeft], 0.3);
+    b.look_at(c(p + IVec3::new(0, -1, 2)) + DVec3::Y * 0.5);
+    b.hold(&[K::ShiftLeft], 0.1);
+    let one = b.g().truelle.plan.len();
+    b.hold(&[], 0.4);
+    b.look_at(c(p + IVec3::new(0, -1, 2)) + DVec3::Y * 0.5);
+    b.hold(&[], 0.1);
+    let all = b.g().truelle.plan.clone();
+    let me = b.g().pl.pos.floor().as_ivec3();
+    b.check(&format!("accroupi {one} cases, debout {} ; la case du joueur reste libre", all.len()), one == 7 && all.len() == 32 && !all.contains(&me));
+    // clic du milieu : ramène le bloc visé en main
+    b.g().inv[25] = Stack::new(BRIQUE as u16, 9);
+    b.g().world.set(p.x, p.y + 1, p.z + 3, BRIQUE as u16);
+    b.look_at(c(p + IVec3::new(0, 1, 3)));
+    b.hold(&[], 0.05);
+    b.tick(&mut Input { mmb_p: true, ..Default::default() });
+    let h = b.g().held();
+    b.check(&format!("clic du milieu : {} ×{} en main", it::name(h.id), h.n), h.id == BRIQUE as u16 && h.n == 9);
 }
 /// Le monde d'en dessous : quatre milieux, lianes qui tombent, roche ardente.
 fn grotte(b: &mut Bot) {

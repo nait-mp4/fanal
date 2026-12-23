@@ -101,6 +101,7 @@ pub struct Game {
     pub alpha: f32,
     pub parts: Vec<Particle>,
     pub breaking: Option<(IVec3, f32)>,
+    pub truelle: crate::truelle::Truelle,
     cool: f32,
     pub swing: f32,
     pub equip: f32,
@@ -231,7 +232,7 @@ impl Game {
         pl.can_fly = meta.creative;
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
-            parts: vec![], breaking: None, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
+            parts: vec![], breaking: None, truelle: Default::default(), cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
             expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
@@ -416,6 +417,8 @@ impl Game {
         if playing {
             self.act(inp, dt);
         }
+        self.truelle_step(dt);
+        self.feuilles(dt);
         self.particles(dt);
         self.fov_kick += ((self.pl.sprint as u8 as f32) - self.fov_kick) * (dt * 8.0).min(1.0);
         for t in &mut self.toast {
@@ -442,9 +445,15 @@ impl Game {
     }
 
     fn act(&mut self, inp: &Input, dt: f32) {
-        if inp.mmb_p && self.meta.creative {
+        if inp.mmb_p {
             if let Some(h) = &self.aim {
                 let i = id(h.s) as u16;
+                if !self.meta.creative {
+                    // en survie, le clic du milieu va chercher le bloc visé dans le sac
+                    if let Some(k) = self.inv.iter().position(|s| s.id == i && !s.empty()) {
+                        if k < 9 { self.sel = k; } else { self.inv.swap(self.sel, k); }
+                    }
+                } else
                 if let Some(k) = (0..9).find(|k| self.inv[*k].id == i && !self.inv[*k].empty()) {
                     self.sel = k;
                 } else {
@@ -707,15 +716,35 @@ impl Game {
         let sk = env::sky(self.time);
         (sk.amb * 0.9 + sk.light_col * 0.45) * f(12) + Vec3::new(f(8), f(4), f(0)) * 1.4 + Vec3::splat(0.012)
     }
+    /// Quelques feuilles se détachent des houppiers voisins.
+    fn feuilles(&mut self, dt: f32) {
+        let k = dt * (55.0 + 90.0 * self.sky.rain);
+        for _ in 0..k as i32 + (self.rng.f() < k.fract()) as i32 {
+            let (a, r) = (self.rng.f() * std::f32::consts::TAU, 3.0 + 17.0 * self.rng.f().sqrt());
+            let q = (self.pl.pos + DVec3::new((a.cos() * r) as f64, 1.0 + 12.0 * self.rng.f() as f64, (a.sin() * r) as f64)).floor().as_ivec3();
+            let s = self.world.get(q.x, q.y, q.z);
+            if blocks::def(s).kind != Kind::Leaves || self.world.get(q.x, q.y - 1, q.z) != 0 || self.parts.len() > 900 { continue; }
+            // les aiguilles des pins restent discrètes
+            if id(s) == FEUILLES_PIN && self.rng.f() < 0.7 { continue; }
+            let at = Vec3::new(self.rng.f(), 0.0, self.rng.f());
+            self.chips(q, s, 1, Some((at, IVec3::NEG_Y)));
+            let v = Vec3::new(0.35 + 0.5 * self.rng.f(), -0.55 - 0.45 * self.rng.f(), 0.5 * self.rng.f() - 0.1);
+            let l = 6.0 + 4.0 * self.rng.f();
+            if let Some(p) = self.parts.last_mut() { (p.vel, p.grav, p.life, p.max, p.size) = (v, 0.015, l, l, 0.05); }
+        }
+    }
     fn particles(&mut self, dt: f32) {
+        let c = self.clock;
         let mut ps = std::mem::take(&mut self.parts);
         ps.retain_mut(|p| {
             p.life -= dt;
             p.vel.y -= p.grav * dt;
-            let np = p.pos + (p.vel * dt).as_dvec3();
+            // une feuille se balance en tombant
+            let sway = if p.grav > 0.0 && p.grav < 0.1 && p.vel.y < -0.3 { Vec3::new((c * 2.1 + p.max * 9.0).sin(), 0.0, (c * 1.7 + p.max * 5.0).cos()) * 0.55 } else { Vec3::ZERO };
+            let np = p.pos + ((p.vel + sway) * dt).as_dvec3();
             let b = np.floor().as_ivec3();
             if p.grav > 0.0 && opaque(flat(), self.world.get(b.x, b.y, b.z)) {
-                p.vel *= Vec3::new(0.3, -0.2, 0.3);
+                p.vel *= if p.grav < 0.1 { Vec3::ZERO } else { Vec3::new(0.3, -0.2, 0.3) };
             } else {
                 p.pos = np;
             }
@@ -834,6 +863,7 @@ impl Game {
         let mut parts = vec![];
         if show_hand {
             self.select_geo(cp, &mut parts);
+            self.truelle_geo(cp, &mut parts);
         }
         self.part_geo(cp, &mut parts);
         self.meteo_geo(cp, &mut parts);
@@ -894,24 +924,38 @@ impl Game {
     /// Objet tenu, avec balancement, coup et changement d'arme.
     fn hand(&self, r: &Renderer, cam: &Camera, out: &mut Vec<(usize, EInst)>) {
         let it = self.held();
-        if it.empty() {
-            return;
-        }
-        let Some(&m) = r.item_models.get(&self.held_key()) else { return };
         let b = self.pl.bob;
         let a = self.pl.bob_amt;
         let sw = 1.0 - self.swing;
         let arc = if self.swing > 0.0 { (sw * std::f32::consts::PI).sin() } else { 0.0 };
         let eq = (1.0 - self.equip) * 0.5;
         let pos = Vec3::new(0.46 + b.sin() * 0.018 * a - arc * 0.22, -0.40 - b.cos().abs() * 0.022 * a - eq + arc * 0.10 + self.pl.vel.y.clamp(-9.0, 9.0) * -0.004, -0.78 - arc * 0.24);
+        let view = cam.view().inverse();
+        let fore = r.rigs.get(crate::sculpt::GARDIEN).and_then(|g| g.get(5));
+        if it.empty() {
+            // mains nues : le poing part en avant, puis revient
+            if let Some(&m) = fore {
+                let p = pos + Vec3::new(-0.02 - arc * 0.10, 0.02 + arc * 0.13, 0.10 - arc * 0.16);
+                let l = Mat4::from_translation(p) * Mat4::from_rotation_y(0.42 + arc * 0.30) * Mat4::from_rotation_x(0.42 - arc * 0.25) * Mat4::from_rotation_z(0.25);
+                out.push((m, self.inst(view * l, cam.pos, Vec4::ZERO)));
+            }
+            return;
+        }
+        let Some(&m) = r.item_models.get(&self.held_key()) else { return };
         let block = it.id < 256 && blocks::def(it.id).kind != Kind::Cross && blocks::def(it.id).kind != Kind::Torch;
         let l = if block {
             Mat4::from_translation(pos) * Mat4::from_rotation_x(-arc * 0.9) * Mat4::from_rotation_y(0.72 + arc * 0.4) * Mat4::from_scale(Vec3::splat(0.30))
         } else {
             Mat4::from_translation(pos + Vec3::new(0.02, 0.10, 0.02)) * Mat4::from_rotation_x(-arc * 1.25) * Mat4::from_rotation_y(-1.25) * Mat4::from_rotation_z(0.42) * Mat4::from_scale(Vec3::splat(0.52))
         };
-        let w = cam.view().inverse() * l;
-        out.push((m, self.inst(w, cam.pos, Vec4::ZERO)));
+        out.push((m, self.inst(view * l, cam.pos, Vec4::ZERO)));
+        if let Some(&m) = fore {
+            // le poing suit le manche, ou soutient le bloc
+            let g = if block { l * Mat4::from_translation(Vec3::new(0.0, -0.62, 0.0)) } else { l * Mat4::from_translation(Vec3::new(-0.33, -0.33, 0.0)) };
+            let p = g.w_axis.truncate();
+            let a = Mat4::from_translation(p + Vec3::new(0.01, 0.01, 0.05)) * Mat4::from_rotation_y(0.34 + arc * 0.2) * Mat4::from_rotation_x(0.50 - arc * 0.45) * Mat4::from_scale(Vec3::splat(0.86));
+            out.push((m, self.inst(view * a, cam.pos, Vec4::ZERO)));
+        }
     }
     fn held_key(&self) -> u32 {
         let it = self.held();

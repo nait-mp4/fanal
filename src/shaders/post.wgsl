@@ -112,14 +112,14 @@ fn beams(d: vec3f, full: f32) -> vec3f {
   let sd = max(dot(d, g.sun.xyz), 0.0);
   let ph = 0.10 + 0.9 * pow(sd, 6.0);
   let sunk = g.sun_col.rgb * ph * g.fog.w * 1.5;
-  let N = 20;
+  let N = select(20, 44, g.misc.z > 0.5);
   var prev = 0.0;
   let inky = g.ink.y > 0.001;
   for (var k = 0; k < N; k++) {
     let t1_ = (f32(k) + 1.0) / f32(N);
     let t = far * t1_ * t1_;
     let dt = t - prev;
-    let p = d * (prev + dt * select(jit, 0.38 + 0.24 * jit, g.misc.z > 0.5));
+    let p = d * (prev + dt * select(jit, 0.46 + 0.08 * jit, g.misc.z > 0.5));
     prev = t;
     if (g.misc.z < 0.5) { add += tr * sunk * lit(p) * dt; }
     else {

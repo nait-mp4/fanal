@@ -126,7 +126,25 @@ fn gardien() -> Vec<Part> {
         if p.y > -2.0 { return (p.x.abs() < 1.0 && p.z.abs() < 1.0).then(|| Px(0xb98a3e, 0, false)); }
         if p.y > -3.0 || p.y < -7.0 || p.x.abs() > 1.0 && p.z.abs() > 1.0 { px(0xc99a48) } else { lum(0xffd27a, 255) }
     });
-    vec![body, head, arm, leg, lamp]
+    // l'avant-bras droit vu de l'intérieur, au demi-voxel : poing à l'origine, manche vers l'arrière
+    let fore = sculpt([-6, -6, -6], [6, 6, 30], 0.5, 216, &|p, h| {
+        let skin = |k: f32| px(mixc(0x8f5d40, 0xb27a56, k * 0.7 + h * 0.3));
+        if p.z < 3.0 {
+            // pouce rabattu sur l'index
+            if cap(p, vec3(-3.4, 1.6, 2.0), vec3(-2.2, 3.4, -3.2), 1.35, 1.0) < 0.0 { return skin(0.9); }
+            let r = ((p.x.abs() - 2.4).max(0.0).powi(2) + (p.y.abs() - 2.0).max(0.0).powi(2) + ((p.z + 1.0).abs() - 3.0).max(0.0).powi(2)).sqrt();
+            if r > 1.25 { return None; }
+            // sillons entre les doigts
+            if p.z < -2.6 && (p.x + 6.0).rem_euclid(2.0) < 0.9 && h > 0.15 { return skin(0.0); }
+            return skin(0.55 + 0.1 * p.y);
+        }
+        let q = vec3(p.x, p.y, 0.0).length();
+        if p.z < 6.0 { return if q < 4.3 { px(if p.z < 5.0 { mixc(0xd9ab58, 0xf0c878, h) } else { 0x9a6f2c }) } else { None }; }
+        let k = (p.z - 6.0) / 24.0;
+        if q > 4.0 + 1.6 * k + 0.35 * (p.z * 0.9 + p.x * 0.5).sin() { return None; }
+        px(coat(h * 0.6 + 0.2 + 0.25 * (p.z * 0.9 + p.x * 0.5).sin()))
+    });
+    vec![body, head, arm, leg, lamp, fore]
 }
 /// Léviathan, à trois seizièmes le voxel. Parties : crâne, mâchoire, anneau, anneau-lanterne, anneau brisé, nageoire, queue, dard.
 fn leviathan() -> Vec<Part> {

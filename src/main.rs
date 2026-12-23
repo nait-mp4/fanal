@@ -28,6 +28,7 @@ mod survie;
 mod tests;
 mod textures;
 mod tools;
+mod truelle;
 mod ui;
 mod world;
 

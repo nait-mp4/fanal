@@ -2,7 +2,11 @@
 
 Survie et construction en voxels, à la première personne. **Ici, la lumière est une matière.**
 
-Jeu original écrit en Rust (rendu wgpu : Vulkan ou DirectX 12). Moteur, textures, icônes, police, créatures, sons et interfaces sont produits par le code et les scripts de ce dépôt. Aucun asset d'un autre jeu.
+![Le monde de FANAL](captures/v0.7.0-hameau.png)
+
+Chaque nuit, une marée d'encre monte du sol et efface ce qu'elle touche. La lumière la repousse, mais elle fait plus que cela : elle **compose** certains blocs. La *pierre de veille* n'est solide qu'éclairée, la *pierre d'ombre* ne l'est que dans le noir. Une torche déplacée ouvre une porte, une lanterne éteinte retire un pont, un dard de lueur en tend un à distance. Et une construction bâtie autour d'un cœur de nef s'envole.
+
+Jeu original écrit en Rust (rendu wgpu : Vulkan ou DirectX 12). Moteur, textures, icônes, police, créatures, sons et interfaces sont produits par le code de ce dépôt. Aucun élément d'un autre jeu.
 
 ## Jouer (Windows 10/11, 64 bits)
 
@@ -12,10 +16,47 @@ Jeu original écrit en Rust (rendu wgpu : Vulkan ou DirectX 12). Moteur, texture
 
 Les mondes, réglages et photos sont écrits dans `mondes\`, à côté de l'exécutable.
 
-## Compiler
+## Commandes
+
+Les touches sont lues par leur position : ZQSD sur un clavier français, WASD sur un clavier américain.
+
+| Touche | Effet |
+|---|---|
+| ZQSD, Espace, Maj, Ctrl | marcher, sauter, s'accroupir, courir |
+| Clic gauche | casser, frapper |
+| Clic droit | poser, ouvrir, manger, tirer au lance-lueur, prolonger à la truelle |
+| Clic du milieu | prendre en main le bloc visé |
+| 1 à 9, molette | choisir un objet |
+| E | sac et artisanat |
+| J | carnet des étapes et carte |
+| R | forme du bloc : dalle, escalier, pente, pilier… |
+| L | allumer ou éteindre le fanal porté |
+| G | jeter l'objet tenu |
+| F | voler (mode créatif) |
+| V, C, T | nef : prendre la barre, amarrer, changer de vue |
+| F1, F2, F3, F11 | affichage, photo, informations, plein écran |
+
+## Une première journée
+
+1. Gardez le clic gauche sur un tronc. Le sac (E) transforme le bois en planches, bâtons, établi, puis pioche.
+2. Creusez : moellon, houille, cuivre. Un fourneau et des torches suffisent pour la première nuit.
+3. Murez-vous, éclairez-vous ou prenez de la hauteur avant le crépuscule. L'échelle violette, à droite, montre jusqu'où monte l'encre.
+4. Le lendemain, suivez les tours de la boussole : quatre éclats de luminite rallument un phare, et chaque phare éveillé devient un refuge et une étape de voyage.
+
+Trois phares rallumés attirent quelque chose.
+
+## Compiler et vérifier
 
 ```powershell
 cargo build --release
 ```
+
+Des robots jouent les scénarios de test avec les vraies touches, dans un dossier de mondes jetable. `partie` joue du départ mains vides jusqu'au rechargement du monde :
+
+```powershell
+$env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
+```
+
+Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir`.
 
 L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).

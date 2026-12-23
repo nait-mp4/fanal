@@ -493,6 +493,10 @@ impl Game {
     /// Emploi d'un objet tenu qui n'est pas un bloc.
     pub fn use_item(&mut self, target: Option<(IVec3, State)>, edge: bool, dt: f32) -> bool {
         let it = self.held();
+        if it.id == items::TRUELLE {
+            if edge { self.truelle_use(); }
+            return true;
+        }
         if it.id == items::LANCE {
             self.shoot();
             return true;

@@ -105,7 +105,15 @@ fn surface(i: VO, front: bool, cut: bool) -> vec3f {
   var leaf = 0.0;
   if (cut) {
     if (a.a < 0.5) { discard; }
-    if ((fl & 2u) != 0u) { leaf = 1.0; }
+    if ((fl & 2u) != 0u) {
+      leaf = 1.0;
+      // herbes et fleurs contre l'œil : elles s'effacent grain par grain
+      let d = length(i.rel);
+      if (d < 1.7 && all(i.cen == vec3f(0.0))) {
+        let q = floor(i.uv * 32.0);
+        if (hash21(q + f32(i.tex) * 7.0) > smoothstep(0.75, 1.6, d)) { discard; }
+      }
+    }
   }
   if (tint) {
     let k = select(a.a, 1.0, cut);
