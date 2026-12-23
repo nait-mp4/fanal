@@ -185,7 +185,7 @@ impl BagUi {
         self.draw_cell(ui, g, inp, open, Zone::Lamp, xr + 32.0, y0 + 24.0, &mut tip);
         let arm = (items::armor(g.equipped[0].id) * 100.0) as i32;
         ui.text(xr + 58.0, y0 + 26.0, &format!("Protection {arm} %"), DIM);
-        let gl = match g.equipped[1].id { items::FANAL => "Fanal : 10 blocs (L)", items::GRAND_FANAL => "Fanal : 16 blocs (L)", _ => "Aucun fanal porté" };
+        let gl = match g.equipped[1].id { items::FANAL => &format!("Fanal : 10 blocs ({})", crate::touches::nom(K::KeyL)), items::GRAND_FANAL => &format!("Fanal : 16 blocs ({})", crate::touches::nom(K::KeyL)), _ => "Aucun fanal porté" };
         ui.text(xr + 58.0, y0 + 37.0, gl, DIM);
         for i in 0..27 {
             self.draw_cell(ui, g, inp, open, Zone::Inv(i + 9), xr + 10.0 + (i % 9) as f32 * 20.0, y0 + 52.0 + (i / 9) as f32 * 20.0, &mut tip);
@@ -194,7 +194,7 @@ impl BagUi {
             self.draw_cell(ui, g, inp, open, Zone::Inv(i), xr + 10.0 + i as f32 * 20.0, y0 + 118.0, &mut tip);
         }
         ui.text(xr + 10.0, y0 + 146.0, "Maj+clic : transférer · droit : moitié", hex(0x7e88a4, 1.0));
-        ui.text(xr + 10.0, y0 + 157.0, "1-9 : échanger · R : ranger · G : jeter", hex(0x7e88a4, 1.0));
+        ui.text(xr + 10.0, y0 + 157.0, &format!("1-9 : échanger · {} : ranger · {} : jeter", crate::touches::nom(K::KeyR), crate::touches::nom(K::KeyG)), hex(0x7e88a4, 1.0));
 
         // --- à gauche : selon le contexte
         ui.panel(x0, y0, lw, ph);

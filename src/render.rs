@@ -246,6 +246,7 @@ pub struct Renderer {
     ident: wgpu::Buffer,
     ui_buf: wgpu::Buffer,
     ui_u: wgpu::Buffer,
+    ui_tex: Option<wgpu::Texture>,
     ui_bg: Option<wgpu::BindGroup>,
     ui_bgl: wgpu::BindGroupLayout,
     bgl_post: wgpu::BindGroupLayout,
@@ -541,7 +542,7 @@ impl Renderer {
             adapter_name: format!("{} ({:?})", info.name, info.backend),
             dev, queue, globals, bg0, bg1, bg_shadow, casc_bg, casc_buf, shadow_views, vit_views, vit_on: true, tint_tex, orgs, quads, detail, models, index, far_index,
             far_n: fidx.len() as u32, secs: Default::default(), slots: (0..MAX_SEC as u32).rev().collect(), far: Default::default(), model_list: vec![], item_models: Default::default(), rigs: vec![], nef_models: vec![],
-            inst: inst_b, part_buf, ident, ui_buf, ui_u, ui_bg: None, ui_bgl, bgl_post, bgl_scene, bgl_ms, p, t: None,
+            inst: inst_b, part_buf, ident, ui_buf, ui_u, ui_bg: None, ui_tex: None, ui_bgl, bgl_post, bgl_scene, bgl_ms, p, t: None,
             scale: 1.0, shadows: true, stats: [0; 3], format,
         };
         // modèle 0 : cube texturé générique, remplacé au besoin
@@ -550,10 +551,12 @@ impl Renderer {
     }
 
     pub fn set_ui_atlas(&mut self, size: u32, data: &[u8]) {
-        let t = self.dev.create_texture_with_data(&self.queue, &wgpu::TextureDescriptor {
+        let tex = self.dev.create_texture_with_data(&self.queue, &wgpu::TextureDescriptor {
             label: Some("atlas"), size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1,
-            dimension: wgpu::TextureDimension::D2, format: LDR, usage: wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[],
-        }, wgpu::util::TextureDataOrder::LayerMajor, data).create_view(&Default::default());
+            dimension: wgpu::TextureDimension::D2, format: LDR, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+        }, wgpu::util::TextureDataOrder::LayerMajor, data);
+        let t = tex.create_view(&Default::default());
+        self.ui_tex = Some(tex);
         let s = self.dev.create_sampler(&Default::default());
         self.ui_bg = Some(self.dev.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None, layout: &self.ui_bgl,
@@ -563,6 +566,14 @@ impl Renderer {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&s) },
             ],
         }));
+    }
+    /// Remplace un rectangle de l'atlas d'interface.
+    pub fn ui_patch(&self, x: u32, y: u32, w: u32, h: u32, px: &[u8]) {
+        let Some(t) = &self.ui_tex else { return };
+        self.queue.write_texture(
+            wgpu::TexelCopyTextureInfo { texture: t, mip_level: 0, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All }, px,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: None }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
     }
     pub fn add_model(&mut self, v: Vec<EV>) -> usize {
         let r = self.models.alloc(&self.queue, &v);
@@ -1086,4 +1097,33 @@ pub fn save_png(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) -> Result<(
     e.set_depth(png::BitDepth::Eight);
     e.set_compression(png::Compression::Default);
     e.write_header().and_then(|mut w| w.write_image_data(rgba)).map_err(|e| e.to_string())
+}
+
+/// Réduit une image par moyenne, cadrée au centre.
+pub fn reduire(w: u32, h: u32, px: &[u8], tw: u32, th: u32) -> Vec<u8> {
+    let k = (w as f32 / tw as f32).min(h as f32 / th as f32);
+    let (ox, oy) = ((w as f32 - tw as f32 * k) * 0.5, (h as f32 - th as f32 * k) * 0.5);
+    let mut out = Vec::with_capacity((tw * th * 4) as usize);
+    for y in 0..th {
+        for x in 0..tw {
+            let (x0, y0) = ((ox + x as f32 * k) as u32, (oy + y as f32 * k) as u32);
+            let (x1, y1) = (((ox + (x + 1) as f32 * k) as u32).clamp(x0 + 1, w.max(x0 + 1)), ((oy + (y + 1) as f32 * k) as u32).clamp(y0 + 1, h.max(y0 + 1)));
+            let (mut s, mut n) = ([0u32; 3], 0);
+            for v in y0..y1.min(h) { for u in x0..x1.min(w) {
+                let o = ((v * w + u) * 4) as usize;
+                for c in 0..3 { s[c] += px[o + c] as u32; }
+                n += 1;
+            } }
+            out.extend([(s[0] / n.max(1)) as u8, (s[1] / n.max(1)) as u8, (s[2] / n.max(1)) as u8, 255]);
+        }
+    }
+    out
+}
+pub fn load_png(path: &std::path::Path) -> Option<(u32, u32, Vec<u8>)> {
+    let mut r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).ok()?)).read_info().ok()?;
+    let mut b = vec![0; r.output_buffer_size()];
+    let i = r.next_frame(&mut b).ok()?;
+    if i.color_type != png::ColorType::Rgba || i.bit_depth != png::BitDepth::Eight { return None; }
+    b.truncate(i.buffer_size());
+    Some((i.width, i.height, b))
 }

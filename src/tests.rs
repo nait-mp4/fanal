@@ -31,6 +31,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "hameau" => hameau(b),
         "mer" => mer(b),
         "photo" => photo(b),
+        "touches" => touches(b),
         "vitrail" => vitrail(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
         _ => {
@@ -939,6 +940,52 @@ fn vitrail(b: &mut Bot) {
     for x in -8..=20 { for z in -20..=8 { for y in 0..=14 { if id(b.g().world.get(o.x + x, o.y + y, o.z + z)) == RAYON { reste += 1; } } } }
     b.check(&format!("sans lentille, il ne reste rien du rayon ({reste})"), reste == 0);
 }
+fn touches(b: &mut Bot) {
+    use crate::touches::{lier, nom, traduire};
+    let mut l = vec![];
+    // une touche libre
+    lier(&mut l, K::KeyE, K::KeyI, "I".into());
+    b.check("E passe sur I, l'ancienne touche se tait", traduire(&l, K::KeyI) == Some(K::KeyE) && traduire(&l, K::KeyE).is_none() && nom(K::KeyE) == "I");
+    // une touche prise : échange
+    lier(&mut l, K::KeyL, K::KeyT, "T".into());
+    b.check("L prend la touche T, la vue passe sur L", traduire(&l, K::KeyT) == Some(K::KeyL) && traduire(&l, K::KeyL) == Some(K::KeyT) && nom(K::KeyT) == "L");
+    // retour à l'origine
+    lier(&mut l, K::KeyL, K::KeyL, "L".into());
+    lier(&mut l, K::KeyE, K::KeyE, "E".into());
+    b.check(&format!("tout remettre en place ne laisse rien ({} liens)", l.len()), l.is_empty());
+    // les flèches pour marcher, puis une chaîne d'échanges : jamais deux actions sur une touche
+    for (a, k, n) in [(K::KeyW, K::ArrowUp, "Haut"), (K::KeyS, K::ArrowDown, "Bas"), (K::KeyA, K::KeyW, "Z"), (K::KeyG, K::ArrowUp, "Haut"), (K::KeyR, K::KeyW, "Z"), (K::Space, K::KeyG, "G"), (K::KeyG, K::Space, "Espace")] { lier(&mut l, a, k, n.into()); }
+    let mut vus = std::collections::HashSet::new();
+    let ok = crate::touches::ACTIONS.iter().all(|a| {
+        let k = l.iter().find(|x| x.0 == a.0).map_or(a.0, |x| x.1);
+        vus.insert(k) && traduire(&l, k) == Some(a.0)
+    });
+    b.check(&format!("après sept changements, chaque action a sa touche ({} liens)", l.len()), ok);
+    // par l'écran des commandes
+    b.a.set.touches.clear();
+    b.a.screen = Screen::Settings;
+    b.hold(&[], 0.05);
+    b.a.screen = Screen::Keys;
+    b.hold(&[], 0.05);
+    let (x, y) = (320.0 - 188.0, 180.0 - 104.0);
+    b.click_ui(x + 12.0 + 180.0 + 20.0, y + 24.0 + 6.0);
+    let mut i = crate::input::Input { brute: Some((K::KeyU, "U".into())), ..Default::default() };
+    b.tick(&mut i);
+    let t = b.a.set.touches.clone();
+    b.check(&format!("cliquer puis presser U change la touche du sac ({t:?})"), t.len() == 1 && t[0].1 == K::KeyU);
+    b.click_ui(x + 12.0 + 180.0 + 20.0, y + 24.0 + 6.0);
+    let mut i = crate::input::Input { brute: Some((K::Escape, "Échap".into())), ..Default::default() };
+    i.pressed.push(K::Escape);
+    b.tick(&mut i);
+    let ok = b.a.screen == Screen::Keys && b.a.set.touches.len() == 1;
+    b.check("Échap annule la saisie sans quitter la page", ok);
+    let relu = crate::app::Settings::load();
+    b.check("le réglage est écrit sur le disque", relu.touches == b.a.set.touches);
+    b.click_ui(320.0 - 54.0, y + 208.0 - 15.0);
+    let n = b.a.set.touches.len();
+    b.check("« Par défaut » rend les touches d'origine", n == 0);
+    crate::touches::publier(&[]);
+}
 fn photo(b: &mut Bot) {
     let mut g = Game::create("Essai photo", "fanal", false, 6);
     g.meta.tips = 6;
@@ -1718,6 +1765,9 @@ fn partie(b: &mut Bot) {
     b.hold(&[], 0.2);
     let title = b.a.screen == Screen::Title;
     b.check("Échap puis « Sauvegarder et quitter » ramène au titre", title);
+    let vue = list_worlds().first().and_then(|w| crate::render::load_png(&w.0.join("vue.png")));
+    let nuance = vue.as_ref().map_or(0, |v| { let c = || v.2.chunks_exact(4).flat_map(|p| p[..3].iter()); c().max().unwrap() - c().min().unwrap() });
+    b.check(&format!("le monde garde une vignette de l'endroit quitté (contraste {nuance})"), vue.is_some_and(|v| (v.0, v.1) == (256, 144)) && nuance > 40);
     b.click_ui(320.0, 138.0);
     b.hold(&[], 0.1);
     let again = b.a.screen == Screen::Play && b.g().meta.name == "Partie complete";

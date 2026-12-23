@@ -589,7 +589,7 @@ impl Game {
                         self.lit = false;
                         self.pl.vel += dv * 7.0 + Vec3::Y * 2.0;
                         self.sound(Sfx::Lamp, None, 1.0);
-                        self.say("Fanal soufflé ! L pour le rallumer.");
+                        self.say(format!("Fanal soufflé ! {} pour le rallumer.", crate::touches::nom(winit::keyboard::KeyCode::KeyL)));
                     } else if hunt {
                         let v = dv * 15.0 + Vec3::Y * d * 0.42;
                         self.shots.push(Shot { p: c + (f * 0.9).as_dvec3(), v, life: 4.0 });

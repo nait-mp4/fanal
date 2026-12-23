@@ -87,8 +87,8 @@ pub struct Ui<'a> {
     pub rclick: bool,
 }
 impl<'a> Ui<'a> {
-    pub fn new(a: &'a Atlas, w: u32, h: u32, mouse: (f32, f32)) -> Ui<'a> {
-        let s = (h as f32 / 270.0).min(w as f32 / 440.0).floor().max(1.0);
+    pub fn new(a: &'a Atlas, w: u32, h: u32, mouse: (f32, f32), moins: u8) -> Ui<'a> {
+        let s = ((h as f32 / 270.0).min(w as f32 / 440.0).floor() - moins as f32).max(1.0);
         Ui { a, v: vec![], s, w: w as f32 / s, h: h as f32 / s, mouse: (mouse.0 / s, mouse.1 / s), click: false, rclick: false }
     }
     pub fn quad(&mut self, p: [f32; 4], uv: [f32; 4], c: [Col; 2]) {

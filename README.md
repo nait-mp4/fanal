@@ -18,7 +18,7 @@ Les mondes, réglages et photos sont écrits dans `mondes\`, à côté de l'exé
 
 ## Commandes
 
-Les touches sont lues par leur position : ZQSD sur un clavier français, WASD sur un clavier américain.
+Les touches sont lues par leur position : ZQSD sur un clavier français, WASD sur un clavier américain. Toutes se changent dans **Réglages → Commandes** : cliquez sur une touche, pressez la nouvelle ; si elle servait déjà, les deux s'échangent.
 
 | Touche | Effet |
 |---|---|
@@ -34,6 +34,7 @@ Les touches sont lues par leur position : ZQSD sur un clavier français, WASD su
 | G | jeter l'objet tenu |
 | F | voler (mode créatif) |
 | V, C, T | nef : prendre la barre, amarrer, changer de vue |
+| P | mode photo |
 | F1, F2, F3, F11 | affichage, photo, informations, plein écran |
 
 ## Une première journée
@@ -80,6 +81,6 @@ Des robots jouent les scénarios de test avec les vraies touches, dans un dossie
 $env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
 ```
 
-Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail singe1`.
+Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail touches singe1`.
 
 L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).

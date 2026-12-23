@@ -24,10 +24,15 @@ pub struct Settings {
     pub full: bool,
     pub volume: f32,
     pub music: f32,
+    /// balancement de la marche, secousses, élan de la course
+    pub balance: bool,
+    /// crans retirés à la taille de l'interface
+    pub menu: u8,
+    pub touches: Vec<crate::touches::Lien>,
 }
 impl Default for Settings {
     fn default() -> Self {
-        Settings { fov: 75.0, sens: 1.0, radius: 11, scale: 1.0, vsync: true, shadows: true, full: false, volume: 0.8, music: 0.6 }
+        Settings { fov: 75.0, sens: 1.0, radius: 11, scale: 1.0, vsync: true, shadows: true, full: false, volume: 0.8, music: 0.6, balance: true, menu: 0, touches: vec![] }
     }
 }
 impl Settings {
@@ -67,18 +72,16 @@ pub struct Photo {
 }
 /// Rayon d'action de l'œil autour du joueur.
 const LAISSE: f64 = 90.0;
-/// (touche, effet)
-const TOUCHES: [(&str, &str); 24] = [
-    ("Z Q S D", "marcher"), ("Espace", "sauter, monter"), ("Maj", "s'accroupir, descendre"), ("Ctrl", "courir, nager vite"),
-    ("Clic gauche", "casser, frapper"), ("Clic droit", "poser, activer, manger"), ("Clic milieu", "prendre le bloc visé"), ("Molette, 1-9", "choisir un objet"),
-    ("R", "forme du bloc"), ("Maj + clic droit", "poser sans activer"), ("G", "jeter"), ("L", "allumer le fanal"),
-    ("E", "sac et fabrication"), ("J", "carnet et carte"), ("T", "vue extérieure"), ("P", "mode photo"),
-    ("F", "voler (créatif)"), ("V", "tenir la barre d'une nef"), ("C", "amarrer la nef"), ("Échap", "pause, sauvegarde"),
-    ("F1", "cacher l'interface"), ("F2", "enregistrer une image"), ("F3", "informations"), ("F11", "plein écran"),
-];
+/// Taille d'une vignette de monde et place dans le bas de l'atlas.
+const VUE: (u32, u32) = (256, 144);
+fn vue_place(k: usize) -> (u32, u32) {
+    (k as u32 % 4 * VUE.0, ATLAS - 2 * VUE.1 + k as u32 / 4 * VUE.1)
+}
 pub struct App {
     pub photo: Option<Photo>,
     idee: String,
+    /// commande qui attend sa nouvelle touche
+    saisie: Option<usize>,
     pub set: Settings,
     pub screen: Screen,
     back: Screen,
@@ -89,6 +92,10 @@ pub struct App {
     pub hud: bool,
     pub debug: bool,
     pub shot: bool,
+    /// prochaine image sans interface : elle servira de vignette au monde
+    pub vue: bool,
+    /// vignettes chargées dans l'atlas, par emplacement
+    vues: [Option<PathBuf>; 8],
     worlds: Vec<(PathBuf, Meta)>,
     scroll: usize,
     confirm_del: Option<usize>,
@@ -112,8 +119,8 @@ impl App {
         r.set_ui_atlas(ATLAS, &atlas.px);
         let set = Settings::load();
         let mut a = App {
-            photo: None, idee: String::new(),
-            set, screen: Screen::Title, back: Screen::Title, game: None, atlas: std::rc::Rc::new(atlas), quit: false, want_grab: false, hud: true, debug: false, shot: false, worlds: list_worlds(), scroll: 0,
+            photo: None, saisie: None, idee: String::new(),
+            set, screen: Screen::Title, back: Screen::Title, game: None, atlas: std::rc::Rc::new(atlas), quit: false, want_grab: false, hud: true, debug: false, shot: false, vue: false, vues: Default::default(), worlds: list_worlds(), scroll: 0,
             confirm_del: None, name: String::new(), seed: String::new(), creative: false, field: 0, fps: 0.0, t: 0.0, apply: true, bag: Default::default(), audio: crate::audio::Audio::new(sound), mood: Default::default(), mood_t: 0.0,
         };
         a.panorama();
@@ -131,6 +138,33 @@ impl App {
         self.game = Some(g);
         self.screen = Screen::Title;
     }
+    /// Garde l'image qui vient d'être dessinée comme vignette du monde ouvert.
+    pub fn garder_vue(&mut self, r: &Renderer) {
+        if !std::mem::take(&mut self.vue) { return; }
+        let Some(d) = self.game.as_ref().and_then(|g| g.dir.clone()) else { return };
+        let (w, h, px) = r.capture();
+        let mut v = crate::render::reduire(w, h, &px, VUE.0, VUE.1);
+        // une vue de nuit ou d'abri reste lisible en petit
+        let mut l: Vec<u8> = v.chunks_exact(4).map(|p| p[0].max(p[1]).max(p[2])).collect();
+        l.sort_unstable();
+        let k = (150.0 / l[l.len() * 98 / 100].max(1) as f32).clamp(1.0, 5.0);
+        for p in v.chunks_exact_mut(4) { for c in &mut p[..3] { *c = (*c as f32 * k).min(255.0) as u8; } }
+        let _ = crate::render::save_png(&d.join("vue.png"), VUE.0, VUE.1, &v);
+    }
+    /// Charge les vignettes des mondes affichés.
+    fn montrer_vues(&mut self, r: &Renderer) {
+        for k in 0..self.vues.len() {
+            let Some((p, _)) = self.worlds.get(self.scroll + k) else { break };
+            if self.vues[k].as_ref() == Some(p) { continue; }
+            let px = match crate::render::load_png(&p.join("vue.png")) {
+                Some((w, h, px)) if (w, h) == VUE => px,
+                _ => (0..VUE.1).flat_map(|y| (0..VUE.0).flat_map(move |_| { let t = y as f32 / VUE.1 as f32; [(26.0 + 46.0 * t) as u8, (34.0 + 36.0 * t) as u8, (62.0 + 30.0 * t) as u8, 255] })).collect(),
+            };
+            let (x, y) = vue_place(k);
+            r.ui_patch(x, y, VUE.0, VUE.1, &px);
+            self.vues[k] = Some(p.clone());
+        }
+    }
     pub fn play(&mut self, g: Game) {
         self.game = Some(g);
         self.screen = Screen::Play;
@@ -141,6 +175,7 @@ impl App {
             g.save();
         }
         self.worlds = list_worlds();
+        self.vues = Default::default();
         self.panorama();
         self.want_grab = false;
     }
@@ -181,8 +216,19 @@ impl App {
         let menu_bg = matches!(self.screen, Screen::Title | Screen::Worlds | Screen::Create) || (matches!(self.screen, Screen::Settings | Screen::Keys) && self.back == Screen::Title);
         if self.photo.is_some() && (!playing || self.game.as_ref().map_or(true, |g| g.hp <= 0.0)) { self.photo_fin(); }
         let photo = self.photo_step(inp, dt);
+        crate::touches::publier(&self.set.touches);
         // --- sac et panneaux
         let mut toggled = photo;
+        if self.screen != Screen::Keys { self.saisie = None; }
+        if let (Some(i), Some((k, n))) = (self.saisie, inp.brute.clone()) {
+            toggled = true;
+            if k == K::Escape { self.saisie = None; }
+            else if !crate::touches::fixe(k) {
+                crate::touches::lier(&mut self.set.touches, crate::touches::ACTIONS[i].0, k, n);
+                self.set.store();
+                self.saisie = None;
+            }
+        }
         if playing && self.photo.is_none() && !photo {
             if let Some(g) = &mut self.game {
                 if g.open.is_some() && (inp.hit(K::Escape) || inp.hit(K::KeyE) || inp.hit(K::KeyJ)) {
@@ -200,6 +246,7 @@ impl App {
                 Screen::Play => {
                     self.screen = Screen::Pause;
                     self.want_grab = false;
+                    self.vue = self.game.as_ref().is_some_and(|g| g.ready && g.dir.is_some());
                     if let Some(g) = &mut self.game {
                         g.save();
                     }
@@ -226,6 +273,7 @@ impl App {
         if inp.hit(K::F2) {
             self.shot = true;
         }
+        if self.screen == Screen::Worlds { self.montrer_vues(r); }
         let Some(g) = &mut self.game else { unreachable!() };
         if g.world.radius != self.set.radius && !menu_bg {
             g.world.set_radius(self.set.radius);
@@ -238,6 +286,7 @@ impl App {
         if g.hp <= 0.0 && g.open.is_some() {
             self.bag.close(g);
         }
+        g.balance = self.set.balance;
         g.update(if playing && g.open.is_none() && self.photo.is_none() && !photo { Some(inp) } else { None }, if paused || fige { 0.0 } else { dt }, 0.0021 * self.set.sens);
         let mut f = g.frame(r, if menu_bg { 62.0 } else { self.photo.as_ref().map_or(self.set.fov, |p| p.fov) }, self.hud && !menu_bg && self.photo.is_none());
         if menu_bg {
@@ -245,7 +294,7 @@ impl App {
             f.parts.clear();
         }
         let atlas = self.atlas.clone();
-        let mut ui = Ui::new(&atlas, w, h, inp.mouse);
+        let mut ui = Ui::new(&atlas, w, h, inp.mouse, self.set.menu);
         ui.click = inp.lmb_p;
         ui.rclick = inp.rmb_p;
         match self.screen.clone() {
@@ -271,6 +320,10 @@ impl App {
             }
         }
         f.ui = ui.v;
+        if self.vue {
+            f.ui.clear();
+            f.view_ents.clear();
+        }
         f
     }
 
@@ -364,21 +417,23 @@ impl App {
                 let (pw, x) = (300.0, cx - 150.0);
                 ui.panel(x, 16.0, pw, h - 32.0);
                 ui.center(cx, 25.0, "MONDES", BRASS);
-                let rows = ((h - 90.0) / 34.0) as usize;
+                let rows = (((h - 86.0) / 44.0) as usize).clamp(1, 8);
                 let max = self.worlds.len().saturating_sub(rows);
                 self.scroll = (self.scroll as i32 - inp.wheel as i32).clamp(0, max as i32) as usize;
                 let mut act = None;
                 for (i, (_, m)) in self.worlds.iter().enumerate().skip(self.scroll).take(rows) {
-                    let y = 42.0 + (i - self.scroll) as f32 * 34.0;
-                    ui.rect(x + 8.0, y, pw - 16.0, 30.0, INK2);
-                    ui.frame(x + 8.0, y, pw - 16.0, 30.0, LINE);
-                    ui.text(x + 15.0, y + 7.0, &clipn(&m.name, 26), CREAM);
-                    ui.text(x + 15.0, y + 18.0, &format!("{} · jour {} · {} min", if m.creative { "Créatif" } else { "Survie" }, env::day(m.time), (m.played / 60.0) as u32), DIM);
-                    if ui.button(x + pw - 126.0, y + 6.0, 54.0, 18.0, "Jouer", true) {
+                    let y = 42.0 + (i - self.scroll) as f32 * 44.0;
+                    ui.rect(x + 8.0, y, pw - 16.0, 40.0, INK2);
+                    ui.frame(x + 8.0, y, pw - 16.0, 40.0, LINE);
+                    let (vx, vy) = vue_place(i - self.scroll);
+                    ui.quad([x + 10.0, y + 2.0, 64.0, 36.0], [vx as f32, vy as f32, VUE.0 as f32, VUE.1 as f32], [[1.0; 4]; 2]);
+                    ui.text(x + 81.0, y + 11.0, &clipn(&m.name, 20), CREAM);
+                    ui.text(x + 81.0, y + 23.0, &format!("{} · jour {} · {} min", if m.creative { "Créatif" } else { "Survie" }, env::day(m.time), (m.played / 60.0) as u32), DIM);
+                    if ui.button(x + pw - 58.0, y + 2.0, 48.0, 18.0, "Jouer", true) {
                         act = Some((i, true));
                     }
                     let sure = self.confirm_del == Some(i);
-                    if ui.button(x + pw - 69.0, y + 6.0, 54.0, 18.0, if sure { "Sûr ?" } else { "Effacer" }, true) {
+                    if ui.button(x + pw - 58.0, y + 20.0, 48.0, 18.0, if sure { "Sûr ?" } else { "Effacer" }, true) {
                         act = Some((i, false));
                     }
                 }
@@ -458,8 +513,8 @@ impl App {
             }
             Screen::Settings => {
                 ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.45));
-                let (pw, x, y) = (280.0, cx - 140.0, h / 2.0 - 80.0);
-                ui.panel(x, y, pw, 160.0);
+                let (pw, x, y) = (280.0, cx - 140.0, h / 2.0 - 90.0);
+                ui.panel(x, y, pw, 180.0);
                 ui.center(cx, y + 9.0, "RÉGLAGES", BRASS);
                 let held = inp.lmb;
                 let s = &mut self.set;
@@ -502,26 +557,43 @@ impl App {
                 if ui.button(b, row, sw, 16.0, "Commandes", true) {
                     self.screen = Screen::Keys;
                 }
-                if ui.button(cx - 50.0, y + 134.0, 100.0, 18.0, "Retour", true) {
+                row += 20.0;
+                if ui.button(a, row, sw, 16.0, &format!("Balancement : {}", oui(s.balance)), true) { s.balance = !s.balance; }
+                if ui.button(b, row, sw, 16.0, &format!("Interface : {}", ["grande", "moyenne", "petite"][s.menu.min(2) as usize]), true) { s.menu = (s.menu + 1) % 3; }
+                if ui.button(cx - 50.0, y + 154.0, 100.0, 18.0, "Retour", true) {
                     self.set.store();
                     self.screen = self.back.clone();
                 }
             }
             Screen::Keys => {
                 ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.55));
-                let (pw, ph) = (376.0, 192.0);
+                let (pw, ph) = (376.0, 208.0);
                 let (x, y) = ((cx - pw / 2.0).round(), (h / 2.0 - ph / 2.0).round());
                 ui.panel(x, y, pw, ph);
                 ui.center(cx, y + 9.0, "COMMANDES", BRASS);
-                for (i, (k, t)) in TOUCHES.iter().enumerate() {
-                    let (c, l) = (i / 12, i % 12);
-                    let (kx, ky) = (x + 12.0 + c as f32 * 196.0, y + 25.0 + l as f32 * 11.5);
-                    let kw = ui.width(k);
-                    ui.rect(kx, ky - 1.0, kw + 6.0, 10.0, INK2);
-                    ui.text(kx + 3.0, ky, k, CREAM);
-                    ui.text(kx + if c == 0 { 80.0 } else { 38.0 }, ky, t, DIM);
+                for (i, (k, _, t)) in crate::touches::ACTIONS.iter().enumerate() {
+                    let (c, l) = (i / 9, i % 9);
+                    let (kx, ky) = (x + 12.0 + c as f32 * 180.0, y + 24.0 + l as f32 * 13.5);
+                    let attend = self.saisie == Some(i);
+                    let n = if attend { if self.t.fract() < 0.6 { "?".to_string() } else { String::new() } } else { crate::touches::nom(*k) };
+                    if ui.button(kx, ky, 46.0, 12.0, &n, true) { self.saisie = if attend { None } else { Some(i) }; }
+                    if attend { ui.frame(kx, ky, 46.0, 12.0, BRASS); }
+                    ui.text(kx + 52.0, ky + 2.0, t, if attend { CREAM } else { DIM });
                 }
-                if ui.button(cx - 50.0, y + ph - 24.0, 100.0, 17.0, "Retour", true) {
+                let by = y + 149.0;
+                ui.rect(x + 10.0, by - 2.0, pw - 20.0, 1.0, LINE);
+                if self.saisie.is_some() {
+                    ui.center(cx, by + 9.0, "Pressez la nouvelle touche. Échap : annuler.", BRASS);
+                } else {
+                    ui.text(x + 12.0, by + 3.0, "Clic gauche casser, frapper · droit poser, activer · milieu prendre", DIM);
+                    ui.text(x + 12.0, by + 13.0, "Molette, 1-9 objet · F1 interface · F2 image · F3 infos · F11 écran", DIM);
+                    ui.text(x + 12.0, by + 23.0, "Cliquez sur une touche pour la changer.", CREAM);
+                }
+                if ui.button(cx - 104.0, y + ph - 23.0, 100.0, 17.0, "Par défaut", !self.set.touches.is_empty()) {
+                    self.set.touches.clear();
+                    self.set.store();
+                }
+                if ui.button(cx + 4.0, y + ph - 23.0, 100.0, 17.0, "Retour", true) {
                     self.screen = if self.back == Screen::Pause { Screen::Pause } else { Screen::Settings };
                 }
             }
@@ -625,7 +697,7 @@ fn cadre(ui: &mut Ui, g: &Game, p: &Photo) {
     let mm = 12.0 / (p.fov.to_radians() / 2.0).tan();
     ui.text(8.0, 8.0, "PHOTO", BRASS);
     ui.text(44.0, 8.0, &format!("{:02} h {:02} · {mm:.0} mm · {}", t as i32, (t.fract() * 60.0) as i32, if p.vie { "le monde vit" } else { "monde figé" }), CREAM);
-    ui.center(w / 2.0, h - 24.0, "Clic : enregistrer · Molette : focale · Flèches : heure · V : figer ou non", CREAM);
+    ui.center(w / 2.0, h - 24.0, &format!("Clic : enregistrer · Molette : focale · Flèches : heure · {} : figer ou non", crate::touches::nom(K::KeyV)), CREAM);
     ui.center(w / 2.0, h - 12.0, "ZQSD, Espace, Maj : déplacer l'œil · F1 : cacher l'aide · P : revenir", DIM);
 }
 fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
@@ -683,7 +755,7 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
         if let Some(i) = g.goal() {
             ui.rect(6.0, 8.0, 3.0, 3.0, BRASS);
             ui.text(12.0, 6.0, crate::carnet::PAS[i].0, [0.88, 0.80, 0.62, 0.9]);
-            if g.meta.played < 90.0 && 70.0 + ui.width(crate::carnet::PAS[i].0) < cx - 98.0 { ui.text(12.0 + ui.width(crate::carnet::PAS[i].0) + 8.0, 6.0, "J : carnet", DIM); }
+            if g.meta.played < 90.0 && 70.0 + ui.width(crate::carnet::PAS[i].0) < cx - 98.0 { ui.text(12.0 + ui.width(crate::carnet::PAS[i].0) + 8.0, 6.0, &format!("{} : carnet", crate::touches::nom(K::KeyJ)), DIM); }
         }
     }
     if g.hop > 0.0 {
@@ -702,7 +774,7 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
     if let Some(n) = g.helm.and_then(|i| g.nefs.get(i)) {
         let s = format!("Altitude {:.0} · {:.0} blocs/s", n.pos.y - crate::gen::SEA as f64, n.vel.length());
         ui.center(cx, h - 74.0, &s, BRASS);
-        ui.center(cx, h - 63.0, "Espace monter · Maj descendre · R virer · T vue · V lâcher · C amarrer", CREAM);
+        ui.center(cx, h - 63.0, &{ let n = crate::touches::nom; format!("{} monter · {} descendre · {} virer · {} vue · {} lâcher · {} amarrer", n(K::Space), n(K::ShiftLeft), n(K::KeyR), n(K::KeyT), n(K::KeyV), n(K::KeyC)) }, CREAM);
     } else if g.nefs.iter().any(|n| n.hold().hits(&g.pl.aabb())) {
         ui.center(cx, h - 63.0, "V prendre la barre · C amarrer", CREAM);
     }

@@ -209,3 +209,16 @@ git worktree add ..\fanal-v0.14.0 v0.14.0; & ..\fanal-v0.14.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.15.0 v0.15.0; & ..\fanal-v0.15.0\Fanal.exe
 ```
+
+## v0.16.0 — À votre main
+
+- **Heure** : 16:22 · **écoulé** : 2 h 48
+- **Visible** : **touches réassignables** (Réglages → Commandes ; les aides à l'écran suivent). Chaque monde garde une **vignette** de l'endroit où on l'a quitté. Réglages : balancement de la vue, taille de l'interface.
+- **Captures en plus** : `captures/v0.16.0-commandes.png`, `captures/v0.16.0-mondes.png`.
+- **Tests** : `--test touches` 8/8, vignette vérifiée dans la partie complète, les seize autres scénarios sans échec. `--perf` en 1920×1080 : médiane 5,5 ms, 99 % sous 11,3 ms.
+- **Défauts connus** : les boutons de la souris ne se réassignent pas ; un monde jamais mis en pause n'a pas encore de vignette ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.16.0 v0.16.0; & ..\fanal-v0.16.0\Fanal.exe
+```

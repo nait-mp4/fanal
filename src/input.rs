@@ -16,6 +16,8 @@ pub struct Input {
     pub rmb_p: bool,
     pub mmb_p: bool,
     pub wheel: f32,
+    /// dernière touche physique pressée et son nom, pour les réglages
+    pub brute: Option<(KeyCode, String)>,
 }
 impl Input {
     pub fn down(&self, k: KeyCode) -> bool {
@@ -33,6 +35,7 @@ impl Input {
         self.rmb_p = false;
         self.mmb_p = false;
         self.wheel = 0.0;
+        self.brute = None;
     }
     pub fn release_all(&mut self) {
         self.held.clear();

@@ -399,7 +399,7 @@ impl Game {
         if inp.hit(K::KeyF) && !self.meta.creative || inp.hit(K::KeyV) {
             if self.helm.is_some() {
                 self.helm = None;
-                self.say("Barre lâchée : la nef reste en l'air. V pour la reprendre.");
+                self.say(format!("Barre lâchée : la nef reste en l'air. {} pour la reprendre.", crate::touches::nom(K::KeyV)));
             } else if on.is_some() {
                 self.helm = on;
                 self.pl.fly = false;

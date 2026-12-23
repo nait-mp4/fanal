@@ -32,6 +32,7 @@ mod truelle;
 mod hameaux;
 mod barque;
 mod optique;
+mod touches;
 mod ui;
 mod world;
 
@@ -130,7 +131,10 @@ impl ApplicationHandler for Main {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                if let PhysicalKey::Code(k) = event.physical_key {
+                if let PhysicalKey::Code(brut) = event.physical_key {
+                    if event.state.is_pressed() && !event.repeat { self.inp.brute = Some((brut, touches::libelle(&event.logical_key, brut))); }
+                    // hors du jeu, le clavier garde ses touches ordinaires
+                    let k = if w.app.screen == app::Screen::Play { touches::traduire(&w.app.set.touches, brut).unwrap_or(KeyCode::F24) } else { brut };
                     if event.state.is_pressed() {
                         if !event.repeat || k == KeyCode::Backspace {
                             self.inp.pressed.push(k);
@@ -142,6 +146,9 @@ impl ApplicationHandler for Main {
                         }
                     } else {
                         self.inp.held.remove(&k);
+                        self.inp.held.remove(&brut);
+                        // l'écran a pu changer pendant l'appui
+                        if let Some(t) = touches::traduire(&w.app.set.touches, brut) { self.inp.held.remove(&t); }
                     }
                 }
                 if event.state.is_pressed() {
@@ -227,6 +234,7 @@ impl ApplicationHandler for Main {
                     Err(wgpu::SurfaceError::Timeout) => {}
                     Err(_) => w.dirty = true,
                 }
+                w.app.garder_vue(&w.r);
                 if w.app.shot {
                     w.app.shot = false;
                     let (a, b, d) = w.r.capture();

@@ -159,7 +159,7 @@ pub fn run(args: &[String]) -> i32 {
         a.set.radius = v[0] as i32;
     }
     if let Some(p) = o.get("--menu") {
-        a.screen = match o.get("--ecran") { Some("creer") => Screen::Create, Some("reglages") => Screen::Settings, Some("commandes") => Screen::Keys, _ => Screen::Title };
+        a.screen = match o.get("--ecran") { Some("creer") => Screen::Create, Some("reglages") => Screen::Settings, Some("commandes") => Screen::Keys, Some("mondes") => Screen::Worlds, _ => Screen::Title };
         let mut a = a;
         settle(&mut r, &mut a, w, h, 30.0);
         let (x, y, d) = r.capture();
@@ -500,7 +500,7 @@ impl Bot {
         let f = self.a.tick(&mut self.r, i, 1.0 / 60.0, self.w, self.h);
         self.k += 1;
         // `skim` : longue attente, une image dessinée sur vingt
-        if !self.skim || self.k % 20 == 0 { self.r.draw(&f, self.w, self.h, None); }
+        if !self.skim || self.k % 20 == 0 { self.r.draw(&f, self.w, self.h, None); self.a.garder_vue(&self.r); }
         i.end();
     }
     pub fn load(&mut self) {

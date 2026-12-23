@@ -138,6 +138,8 @@ pub struct Game {
     pub autosave: f32,
     pub toast: Vec<(String, f32)>,
     pub fov_kick: f32,
+    /// la vue suit le pas et les chocs
+    pub balance: bool,
     pub ready: bool,
     pub freeze_time: bool,
     pub shape_t: f32,
@@ -254,7 +256,7 @@ impl Game {
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
             parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), barques: meta.barques.iter().map(|b| crate::barque::Barque::new(DVec3::from(b.0), b.1)).collect(), oeil: None, bord: None, bulle_t: 0.0, ham_t: 0.0, ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
-            expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
+            expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, balance: true, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
             open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0,
@@ -506,7 +508,7 @@ impl Game {
                         self.swing = 1.0;
                         self.say(if self.helm.is_some() { "À la barre." } else { "Barre lâchée." });
                     } else if inp.rmb_p || inp.lmb_p {
-                        self.say("Amarrez la nef (C) pour la modifier ou ouvrir ses coffres.");
+                        self.say(format!("Amarrez la nef ({}) pour la modifier ou ouvrir ses coffres.", crate::touches::nom(K::KeyC)));
                     }
                     self.breaking = None;
                     return;
@@ -856,7 +858,8 @@ impl Game {
         if let Some((pos, yaw, pitch)) = self.oeil { return Camera { pos, yaw, pitch, roll: 0.0, fov: fov.to_radians() }; }
         let mut pos = self.pl.eye(self.alpha as f64);
         let b = self.pl.bob;
-        let a = self.pl.bob_amt;
+        let m = self.balance as u8 as f32;
+        let a = self.pl.bob_amt * m;
         let (s, c) = self.pl.yaw.sin_cos();
         let side = (b * 1.0).sin() * 0.035 * a;
         if self.outside {
@@ -870,7 +873,7 @@ impl Game {
             return Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: 0.0, fov: (fov + 7.0 * self.fov_kick).to_radians() };
         }
         pos += DVec3::new((c * side) as f64, (-(b * 1.0).cos().abs() * 0.05 * a) as f64, (-s * side) as f64);
-        Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: self.kick + (self.clock * 47.0).sin() * 0.03 * self.quake + self.pl.tilt + (b).sin() * 0.0022 * a, fov: (fov + 7.0 * self.fov_kick).to_radians() }
+        Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: (self.kick + (self.clock * 47.0).sin() * 0.03 * self.quake + self.pl.tilt) * m + (b).sin() * 0.0022 * a, fov: (fov + 7.0 * self.fov_kick * m).to_radians() }
     }
 
     pub fn frame(&mut self, r: &mut Renderer, fov: f32, show_hand: bool) -> Frame {
