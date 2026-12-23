@@ -1,0 +1,233 @@
+//! Mode sans fenêtre : captures reproductibles et scénarios de test.
+use crate::app::{App, Screen};
+use crate::env;
+use crate::game::{Game, Meta};
+use crate::gen::{seed_from, Biome, Gen, SEA};
+use crate::input::Input;
+use crate::render::{save_png, Renderer};
+use glam::DVec3;
+use winit::keyboard::KeyCode;
+use std::path::Path;
+use std::time::Instant;
+
+pub struct Opt<'a>(&'a [String]);
+impl<'a> Opt<'a> {
+    fn get(&self, k: &str) -> Option<&'a str> {
+        self.0.iter().position(|a| a == k).and_then(|i| self.0.get(i + 1)).map(|s| s.as_str())
+    }
+    fn has(&self, k: &str) -> bool {
+        self.0.iter().any(|a| a == k)
+    }
+    fn nums(&self, k: &str) -> Option<Vec<f64>> {
+        self.get(k).map(|s| s.split([',', 'x']).filter_map(|v| v.trim().parse().ok()).collect())
+    }
+}
+
+/// Avance le jeu jusqu'à ce que tout soit chargé autour du joueur.
+pub fn settle(r: &mut Renderer, a: &mut App, w: u32, h: u32, max: f32) -> bool {
+    let t = Instant::now();
+    let inp = Input::default();
+    let mut calm = 0;
+    while t.elapsed().as_secs_f32() < max {
+        let f = a.tick(r, &inp, 1.0 / 60.0, w, h);
+        r.draw(&f, w, h, None);
+        let g = a.game.as_ref().unwrap();
+        if g.ready && g.world.ready_radius > g.world.radius as f32 && !g.world.busy() {
+            calm += 1;
+            if calm > 8 {
+                return true;
+            }
+        } else {
+            calm = 0;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+    false
+}
+
+pub fn run(args: &[String]) -> i32 {
+    let o = Opt(args);
+    let size = o.nums("--size").unwrap_or(vec![1920.0, 1080.0]);
+    let (w, h) = (size[0] as u32, size[1] as u32);
+    let inst = Renderer::instance();
+    let mut r = match Renderer::new(&inst, None) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
+    println!("carte : {}", r.adapter_name);
+    let mut a = App::new(&mut r);
+    if let Some(p) = o.get("--icones") {
+        let _ = save_png(Path::new(p), crate::ui::ATLAS, crate::ui::ATLAS, &a.atlas.px);
+        return 0;
+    }
+    if let Some(p) = o.get("--carte") {
+        // carte vue du ciel : 1 pixel = 4 blocs
+        let g = Gen { seed: o.get("--graine").map_or(1, |s| s.parse().unwrap_or_else(|_| seed_from(s))) };
+        let n = 1000i32;
+        let rows: Vec<Vec<u8>> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (0..10).map(|k| sc.spawn(move || {
+                let mut v = vec![];
+                for j in k * n / 10..(k + 1) * n / 10 {
+                    for i in 0..n {
+                        let (x, z) = ((i - n / 2) * 4, (j - n / 2) * 4);
+                        let s = g.surf(x, z);
+                        let mut c = match s.biome {
+                            Biome::Ocean => { let d = ((SEA as f32 - s.h) / 50.0).clamp(0.0, 1.0); [40.0 - 20.0 * d, 120.0 - 80.0 * d, 160.0 - 70.0 * d] }
+                            Biome::Plage => [235.0, 215.0, 170.0], Biome::Prairie => [200.0, 180.0, 90.0], Biome::Foret => [190.0, 95.0, 40.0], Biome::Pinede => [40.0, 110.0, 110.0],
+                            Biome::Landes => [160.0, 110.0, 165.0], Biome::Dunes => [240.0, 200.0, 140.0], Biome::Marais => [90.0, 110.0, 60.0], Biome::Pics => [140.0, 145.0, 155.0],
+                        };
+                        if s.h < SEA as f32 && s.biome != Biome::Ocean { c = [70.0, 150.0, 190.0]; }
+                        let sh = 1.0 + ((s.h - g.surf(x + 4, z + 4).h) * 0.06).clamp(-0.4, 0.4);
+                        if s.isle.is_some() { c = [255.0, 60.0, 200.0]; }
+                        if x.abs() < 8 && z.abs() < 8 { c = [255.0, 0.0, 0.0]; }
+                        v.extend([(c[0] * sh) as u8, (c[1] * sh) as u8, (c[2] * sh) as u8, 255]);
+                    }
+                }
+                v
+            })).collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let _ = save_png(Path::new(p), n as u32, n as u32, &rows.concat());
+        println!("apparition : {:?}", g.spawn());
+        return 0;
+    }
+    if let Some(v) = o.nums("--rayon") {
+        a.set.radius = v[0] as i32;
+    }
+    if let Some(p) = o.get("--menu") {
+        a.screen = match o.get("--ecran") { Some("creer") => Screen::Create, Some("reglages") => Screen::Settings, _ => Screen::Title };
+        let mut a = a;
+        settle(&mut r, &mut a, w, h, 30.0);
+        let (x, y, d) = r.capture();
+        let _ = save_png(Path::new(p), x, y, &d);
+        return 0;
+    }
+    if let Some(p) = o.get("--capture") {
+        let seed = o.get("--graine").unwrap_or("fanal");
+        let seed = seed.parse().unwrap_or_else(|_| seed_from(seed));
+        let mut m = Meta { seed, creative: !o.has("--survie"), ..Default::default() };
+        if let Some(t) = o.nums("--heure") {
+            m.time = env::DAY * t[0] / 24.0 + env::DAY * o.nums("--jour").map_or(0.0, |j| j[0] - 1.0);
+        }
+        let mut g = Game::open(None, m, a.set.radius);
+        if let Some(p) = o.nums("--pos") {
+            let y = if p.len() > 2 { p[1] } else { g.world.gen.surf(p[0] as i32, p[1] as i32).h.max(SEA as f32) as f64 + 1.1 };
+            g.pl.pos = DVec3::new(p[0], y, p[p.len() - 1]);
+            g.pl.prev = g.pl.pos;
+        }
+        if let Some(d) = o.nums("--haut") {
+            g.pl.pos.y += d[0];
+            g.pl.prev = g.pl.pos;
+        }
+        g.pl.fly = !o.has("--survie");
+        if let Some(l) = o.nums("--regard") {
+            g.pl.yaw = (l[0] as f32).to_radians();
+            g.pl.pitch = (l[1] as f32).to_radians();
+        }
+        g.freeze_time = true;
+        println!("graine {} · position {:.1?} · {:?}", g.meta.seed, g.pl.pos, g.world.gen.surf(g.pl.pos.x as i32, g.pl.pos.z as i32).biome);
+        a.play(g);
+        a.hud = o.has("--hud");
+        let t = Instant::now();
+        let ok = settle(&mut r, &mut a, w, h, 60.0);
+        println!("chargement : {:.1} s, complet : {ok}", t.elapsed().as_secs_f32());
+        // l'exposition se stabilise
+        let inp = Input::default();
+        for _ in 0..90 {
+            let f = a.tick(&mut r, &inp, 1.0 / 30.0, w, h);
+            r.draw(&f, w, h, None);
+        }
+        r.wait();
+        let t = Instant::now();
+        let n = 60;
+        for _ in 0..n {
+            let f = a.tick(&mut r, &inp, 1.0 / 60.0, w, h);
+            r.draw(&f, w, h, None);
+            r.wait();
+        }
+        println!("image : {:.2} ms (CPU+GPU en série), sections visibles {}/{}", t.elapsed().as_secs_f32() * 1000.0 / n as f32, r.stats[0], r.stats[1]);
+        let (x, y, d) = r.capture();
+        match save_png(Path::new(p), x, y, &d) {
+            Ok(()) => println!("écrit : {p}"),
+            Err(e) => {
+                eprintln!("{e}");
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if let Some(t) = o.get("--test") {
+        let mut b = Bot { r, a, w: 640, h: 360, n: 0, fail: 0 };
+        crate::tests::run(&mut b, t);
+        println!("{} vérifications, {} échec(s)", b.n, b.fail);
+        return (b.fail > 0) as i32;
+    }
+    eprintln!("option inconnue");
+    2
+}
+
+/// Joueur automatique : passe par les mêmes entrées que la fenêtre.
+pub struct Bot {
+    pub r: Renderer,
+    pub a: App,
+    pub w: u32,
+    pub h: u32,
+    pub n: u32,
+    pub fail: u32,
+}
+impl Bot {
+    pub fn g(&mut self) -> &mut Game {
+        self.a.game.as_mut().unwrap()
+    }
+    pub fn check(&mut self, what: &str, ok: bool) {
+        self.n += 1;
+        self.fail += !ok as u32;
+        println!("  [{}] {what}", if ok { "ok" } else { "ÉCHEC" });
+    }
+    pub fn tick(&mut self, i: &mut Input) {
+        let f = self.a.tick(&mut self.r, i, 1.0 / 60.0, self.w, self.h);
+        self.r.draw(&f, self.w, self.h, None);
+        i.end();
+    }
+    pub fn load(&mut self) {
+        settle(&mut self.r, &mut self.a, self.w, self.h, 30.0);
+    }
+    /// Tient des touches pendant `s` secondes simulées.
+    pub fn hold(&mut self, keys: &[KeyCode], s: f32) {
+        let mut i = Input::default();
+        i.held.extend(keys);
+        i.pressed.extend(keys);
+        for _ in 0..(s * 60.0) as u32 {
+            self.tick(&mut i);
+        }
+    }
+    pub fn press(&mut self, k: KeyCode) {
+        self.hold(&[k], 0.034);
+    }
+    pub fn look_at(&mut self, p: DVec3) {
+        let g = self.g();
+        let d = (p - g.pl.eye(1.0)).normalize();
+        g.pl.yaw = (-d.x).atan2(-d.z) as f32;
+        g.pl.pitch = d.y.asin() as f32;
+    }
+    pub fn mouse(&mut self, left: bool, s: f32) {
+        let mut i = Input::default();
+        i.lmb = left;
+        i.lmb_p = left;
+        i.rmb = !left;
+        i.rmb_p = !left;
+        for _ in 0..((s * 60.0) as u32).max(1) {
+            self.tick(&mut i);
+        }
+        self.tick(&mut Input::default());
+    }
+    /// Clique un point de l'interface donné en pixels logiques.
+    pub fn click_ui(&mut self, x: f32, y: f32) {
+        let s = (self.h as f32 / 270.0).min(self.w as f32 / 440.0).floor().max(1.0);
+        let mut i = Input { mouse: (x * s, y * s), lmb_p: true, ..Default::default() };
+        self.tick(&mut i);
+    }
+}

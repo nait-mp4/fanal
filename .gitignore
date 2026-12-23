@@ -1,0 +1,7 @@
+/target
+/saves
+/mondes
+/fanal-v*
+*.log
+.claude/
+Fanal.ancien*.exe

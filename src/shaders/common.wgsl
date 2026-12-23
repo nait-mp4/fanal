@@ -1,0 +1,93 @@
+struct Globals {
+  vp: mat4x4f, ivp: mat4x4f,
+  cam_i: vec4i, cam_f: vec4f,          // w = temps
+  sun: vec4f, sun_col: vec4f,          // direction de l'astre éclairant ; w = jour
+  zen: vec4f, hor: vec4f, glow: vec4f, // couleurs du ciel ; glow.w = nuit
+  amb: vec4f, fog: vec4f,              // fog.w = densité
+  casc: array<mat4x4f, 3>, casc_d: vec4f,
+  lantern: vec4f, lantern_col: vec4f,  // position relative caméra, rayon
+  misc: vec4f,                         // largeur, hauteur, sous l'eau, exposition
+  ink: vec4f,                          // niveau relatif, densité, exposition au ciel, phase
+  moon: vec4f, sund: vec4f, extra: vec4f, // extra: rayon chargé, dégâts, nuages, visée
+  lamps: array<vec4f, 16>,
+};
+@group(0) @binding(0) var<uniform> g: Globals;
+@group(0) @binding(1) var t_alb: texture_2d_array<f32>;
+@group(0) @binding(2) var t_nrm: texture_2d_array<f32>;
+@group(0) @binding(3) var s_lin: sampler;
+@group(0) @binding(4) var t_tint: texture_2d<f32>;
+@group(0) @binding(5) var s_clamp: sampler;
+
+fn hash21(p: vec2f) -> f32 {
+  var q = fract(p * vec2f(0.1031, 0.1030));
+  q += dot(q, q.yx + 33.33);
+  return fract((q.x + q.y) * q.x);
+}
+fn hash31(p3: vec3f) -> f32 {
+  var p = fract(p3 * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+fn vnoise(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2f(1, 0)), u.x), mix(hash21(i + vec2f(0, 1)), hash21(i + vec2f(1, 1)), u.x), u.y);
+}
+fn vnoise3(p: vec3f) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash31(i), hash31(i + vec3f(1, 0, 0)), u.x), mix(hash31(i + vec3f(0, 1, 0)), hash31(i + vec3f(1, 1, 0)), u.x), u.y),
+    mix(mix(hash31(i + vec3f(0, 0, 1)), hash31(i + vec3f(1, 0, 1)), u.x), mix(hash31(i + vec3f(0, 1, 1)), hash31(i + vec3f(1, 1, 1)), u.x), u.y), u.z);
+}
+fn fbm(p0: vec2f) -> f32 {
+  var p = p0; var a = 0.5; var s = 0.0;
+  for (var i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2f(13.1, 7.7); a *= 0.5; }
+  return s;
+}
+// Position monde repliée (les bruits restent précis loin de l'origine).
+fn wpos(rel: vec3f) -> vec3f { return rel + g.cam_f.xyz + vec3f(g.cam_i.xyz & vec3i(8191)); }
+
+fn cloud(p: vec2f) -> f32 {
+  let q = p * 0.0021 + vec2f(g.cam_f.w * 0.0035, g.cam_f.w * 0.0012);
+  let n = fbm(q * 2.0) + 0.35 * fbm(q * 7.0 + 3.0) - 0.17;
+  return smoothstep(0.50 - g.extra.z, 0.74 - g.extra.z, n);
+}
+// Dégradé atmosphérique sans astres : sert aussi de couleur au brouillard.
+fn sky_base(d: vec3f) -> vec3f {
+  let h = max(d.y, 0.0);
+  let k = pow(1.0 - h, 3.2);
+  var c = mix(g.zen.rgb, g.hor.rgb, k);
+  let s = max(dot(d, g.sund.xyz), 0.0);
+  c += g.glow.rgb * (0.55 * pow(s, 5.0) * (0.35 + 0.65 * k) + 0.6 * pow(s, 42.0));
+  // bande d'ombre opposée au soleil au crépuscule
+  return c * (1.0 - 0.25 * smoothstep(0.0, -0.25, d.y));
+}
+fn fog_apply(c: vec3f, rel: vec3f) -> vec3f {
+  let dist = length(rel);
+  let d = rel / max(dist, 0.001);
+  let y0 = f32(g.cam_i.y) + g.cam_f.y - 72.0;
+  // brume plus dense en bas : intégrale analytique
+  let k = 0.018;
+  let dy = d.y * k;
+  var hz = exp(-max(y0, -20.0) * k);
+  if (abs(dy) > 1e-4) { hz *= (1.0 - exp(-clamp(dist * dy, -30.0, 30.0))) / dy; } else { hz *= dist; }
+  let f = 1.0 - exp(-g.fog.w * max(hz, 0.0));
+  let dd = normalize(vec3f(d.x, max(d.y, 0.02), d.z));
+  return mix(c, sky_base(dd) * g.fog.rgb, clamp(f, 0.0, 1.0));
+}
+const NRM = array<vec3f, 16>(
+  vec3f(1, 0, 0), vec3f(-1, 0, 0), vec3f(0, 1, 0), vec3f(0, -1, 0), vec3f(0, 0, 1), vec3f(0, 0, -1), vec3f(0, 1, 0), vec3f(0, 1, 0),
+  vec3f(0, 0.7071, 0.7071), vec3f(-0.7071, 0.7071, 0), vec3f(0, 0.7071, -0.7071), vec3f(0.7071, 0.7071, 0),
+  vec3f(0, -0.7071, 0.7071), vec3f(-0.7071, -0.7071, 0), vec3f(0, -0.7071, -0.7071), vec3f(0.7071, -0.7071, 0));
+
+// Texels nets mais sans crénelage, compatibles avec l'anisotropie.
+fn sharp(uv: vec2f) -> vec2f {
+  let p = uv * 32.0;
+  let w = clamp(fwidth(p), vec2f(0.0001), vec2f(1.0));
+  let i = floor(p) + 0.5; let f = fract(p) - 0.5;
+  // rampe d'un pixel écran à la frontière entre deux texels
+  let e = sign(f) * max(abs(f) - (0.5 - 0.5 * w), vec2f(0.0)) / w;
+  return (i + e) / 32.0;
+}
+fn unpack_light(l: u32) -> vec4f { // rgb bloc, w ciel
+  return vec4f(f32(l >> 8u & 15u), f32(l >> 4u & 15u), f32(l & 15u), f32(l >> 12u & 15u)) / 15.0;
+}

@@ -1,0 +1,559 @@
+//! Application : menus, réglages, interface en jeu ; indépendante de la fenêtre.
+use crate::blocks::*;
+use crate::env;
+use crate::game::{list_worlds, Game, Meta};
+use crate::input::Input;
+use crate::items;
+use crate::models;
+use crate::render::{Frame, Renderer};
+use crate::ui::*;
+use glam::{Mat3, Vec3};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use winit::keyboard::KeyCode as K;
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct Settings {
+    pub fov: f32,
+    pub sens: f32,
+    pub radius: i32,
+    pub scale: f32,
+    pub vsync: bool,
+    pub shadows: bool,
+    pub full: bool,
+    pub volume: f32,
+    pub music: f32,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { fov: 75.0, sens: 1.0, radius: 11, scale: 1.0, vsync: true, shadows: true, full: false, volume: 0.8, music: 0.6 }
+    }
+}
+impl Settings {
+    fn path() -> PathBuf {
+        crate::save::root().join("reglages.json")
+    }
+    pub fn load() -> Settings {
+        std::fs::read(Self::path()).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+    }
+    pub fn store(&self) {
+        let _ = std::fs::create_dir_all(crate::save::root());
+        let _ = std::fs::write(Self::path(), serde_json::to_vec_pretty(self).unwrap_or_default());
+    }
+}
+#[derive(Clone, PartialEq, Debug)]
+pub enum Screen {
+    Title,
+    Worlds,
+    Create,
+    Settings,
+    Play,
+    Pause,
+}
+pub struct App {
+    pub set: Settings,
+    pub screen: Screen,
+    back: Screen,
+    pub game: Option<Game>,
+    pub atlas: std::rc::Rc<Atlas>,
+    pub quit: bool,
+    pub want_grab: bool,
+    pub hud: bool,
+    pub debug: bool,
+    pub shot: bool,
+    worlds: Vec<(PathBuf, Meta)>,
+    scroll: usize,
+    confirm_del: Option<usize>,
+    name: String,
+    seed: String,
+    creative: bool,
+    field: u8,
+    pub fps: f32,
+    pub t: f32,
+    pub apply: bool,
+}
+
+impl App {
+    pub fn new(r: &mut Renderer) -> App {
+        let mut atlas = Atlas::new();
+        build_items(r, &mut atlas);
+        r.set_ui_atlas(ATLAS, &atlas.px);
+        let set = Settings::load();
+        let mut a = App {
+            set, screen: Screen::Title, back: Screen::Title, game: None, atlas: std::rc::Rc::new(atlas), quit: false, want_grab: false, hud: true, debug: false, shot: false, worlds: list_worlds(), scroll: 0,
+            confirm_del: None, name: String::new(), seed: String::new(), creative: false, field: 0, fps: 0.0, t: 0.0, apply: true,
+        };
+        a.panorama();
+        a
+    }
+    /// Décor vivant derrière les menus.
+    fn panorama(&mut self) {
+        let meta = Meta { seed: 20261223, time: env::DAY * 0.262, creative: true, ..Default::default() };
+        let mut g = Game::open(None, meta, 8);
+        g.pl.fly = true;
+        g.pl.pos.y += 13.0;
+        g.pl.pitch = -0.08;
+        g.freeze_time = true;
+        self.game = Some(g);
+        self.screen = Screen::Title;
+    }
+    pub fn play(&mut self, g: Game) {
+        self.game = Some(g);
+        self.screen = Screen::Play;
+        self.want_grab = true;
+    }
+    fn leave(&mut self) {
+        if let Some(g) = &mut self.game {
+            g.save();
+        }
+        self.worlds = list_worlds();
+        self.panorama();
+        self.want_grab = false;
+    }
+    /// Une image complète : logique puis description du rendu.
+    pub fn tick(&mut self, r: &mut Renderer, inp: &Input, dt: f32, w: u32, h: u32) -> Frame {
+        self.t += dt;
+        r.scale = self.set.scale;
+        r.shadows = self.set.shadows;
+        let playing = self.screen == Screen::Play;
+        let menu_bg = matches!(self.screen, Screen::Title | Screen::Worlds | Screen::Create) || (self.screen == Screen::Settings && self.back == Screen::Title);
+        if inp.hit(K::Escape) {
+            match self.screen {
+                Screen::Play => {
+                    self.screen = Screen::Pause;
+                    self.want_grab = false;
+                    if let Some(g) = &mut self.game {
+                        g.save();
+                    }
+                }
+                Screen::Pause => {
+                    self.screen = Screen::Play;
+                    self.want_grab = true;
+                }
+                Screen::Settings => {
+                    self.set.store();
+                    self.screen = self.back.clone();
+                }
+                Screen::Worlds | Screen::Create => self.screen = Screen::Title,
+                Screen::Title => {}
+            }
+        }
+        if inp.hit(K::F1) {
+            self.hud = !self.hud;
+        }
+        if inp.hit(K::F3) {
+            self.debug = !self.debug;
+        }
+        if inp.hit(K::F2) {
+            self.shot = true;
+        }
+        let Some(g) = &mut self.game else { unreachable!() };
+        if g.world.radius != self.set.radius && !menu_bg {
+            g.world.set_radius(self.set.radius);
+        }
+        if menu_bg {
+            g.pl.yaw = 0.6 + self.t * 0.012;
+        }
+        let paused = self.screen == Screen::Pause || (self.screen == Screen::Settings && !menu_bg);
+        g.update(if playing { Some(inp) } else { None }, if paused { 0.0 } else { dt }, 0.0021 * self.set.sens);
+        let mut f = g.frame(r, if menu_bg { 62.0 } else { self.set.fov }, self.hud && !menu_bg);
+        if !self.hud {
+            f.parts.clear();
+        }
+        if menu_bg {
+            f.view_ents.clear();
+            f.parts.clear();
+        }
+        let atlas = self.atlas.clone();
+        let mut ui = Ui::new(&atlas, w, h, inp.mouse);
+        ui.click = inp.lmb_p;
+        ui.rclick = inp.rmb_p;
+        match self.screen.clone() {
+            Screen::Play => {
+                if self.hud {
+                    hud(&mut ui, g, self.debug, self.fps, r);
+                }
+            }
+            s => {
+                if s == Screen::Pause && self.hud {
+                    hud(&mut ui, g, false, self.fps, r);
+                }
+                self.menus(&mut ui, inp, s);
+            }
+        }
+        f.ui = ui.v;
+        f
+    }
+
+    fn menus(&mut self, ui: &mut Ui, inp: &Input, s: Screen) {
+        let (w, h) = (ui.w, ui.h);
+        let cx = (w / 2.0).round();
+        match s {
+            Screen::Title => {
+                ui.grad(0.0, 0.0, w, h * 0.5, hex(0x0a0f1e, 0.55), hex(0x0a0f1e, 0.0));
+                ui.grad(0.0, h * 0.5, w, h * 0.5, hex(0x0a0f1e, 0.0), hex(0x0a0f1e, 0.75));
+                logo(ui, cx, 34.0, self.t);
+                ui.center(cx, 96.0, "Ici, la lumière est une matière.", CREAM);
+                let (bw, x) = (150.0, cx - 75.0);
+                let mut y = 128.0;
+                if let Some((p, m)) = self.worlds.first().cloned() {
+                    if ui.button(x, y, bw, 20.0, &format!("Reprendre « {} »", clipn(&m.name, 14)), true) {
+                        self.load(p, m);
+                        return;
+                    }
+                    y += 24.0;
+                }
+                if ui.button(x, y, bw, 20.0, "Nouveau monde", true) {
+                    self.open_create();
+                }
+                if ui.button(x, y + 24.0, bw, 20.0, "Mondes", !self.worlds.is_empty()) {
+                    self.screen = Screen::Worlds;
+                    self.scroll = 0;
+                }
+                if ui.button(x, y + 48.0, 73.0, 20.0, "Réglages", true) {
+                    self.back = Screen::Title;
+                    self.screen = Screen::Settings;
+                }
+                if ui.button(x + 77.0, y + 48.0, 73.0, 20.0, "Quitter", true) {
+                    self.quit = true;
+                }
+                ui.text(5.0, h - 11.0, concat!("FANAL ", env!("CARGO_PKG_VERSION")), DIM);
+            }
+            Screen::Worlds => {
+                ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.45));
+                let (pw, x) = (300.0, cx - 150.0);
+                ui.panel(x, 16.0, pw, h - 32.0);
+                ui.center(cx, 25.0, "MONDES", BRASS);
+                let rows = ((h - 90.0) / 34.0) as usize;
+                let max = self.worlds.len().saturating_sub(rows);
+                self.scroll = (self.scroll as i32 - inp.wheel as i32).clamp(0, max as i32) as usize;
+                let mut act = None;
+                for (i, (_, m)) in self.worlds.iter().enumerate().skip(self.scroll).take(rows) {
+                    let y = 42.0 + (i - self.scroll) as f32 * 34.0;
+                    ui.rect(x + 8.0, y, pw - 16.0, 30.0, INK2);
+                    ui.frame(x + 8.0, y, pw - 16.0, 30.0, LINE);
+                    ui.text(x + 15.0, y + 7.0, &clipn(&m.name, 26), CREAM);
+                    ui.text(x + 15.0, y + 18.0, &format!("{} · jour {} · {} min", if m.creative { "Créatif" } else { "Survie" }, env::day(m.time), (m.played / 60.0) as u32), DIM);
+                    if ui.button(x + pw - 126.0, y + 6.0, 54.0, 18.0, "Jouer", true) {
+                        act = Some((i, true));
+                    }
+                    let sure = self.confirm_del == Some(i);
+                    if ui.button(x + pw - 69.0, y + 6.0, 54.0, 18.0, if sure { "Sûr ?" } else { "Effacer" }, true) {
+                        act = Some((i, false));
+                    }
+                }
+                if ui.button(cx - 50.0, h - 42.0, 100.0, 18.0, "Retour", true) {
+                    self.screen = Screen::Title;
+                }
+                match act {
+                    Some((i, true)) => {
+                        let (p, m) = self.worlds[i].clone();
+                        self.load(p, m);
+                    }
+                    Some((i, false)) if self.confirm_del == Some(i) => {
+                        // ne supprime que des dossiers de monde reconnus
+                        let p = &self.worlds[i].0;
+                        if p.join("monde.json").exists() && p.parent() == Some(&crate::save::root()) {
+                            let _ = std::fs::remove_dir_all(p);
+                        }
+                        self.confirm_del = None;
+                        self.worlds = list_worlds();
+                    }
+                    Some((i, false)) => self.confirm_del = Some(i),
+                    None => {}
+                }
+            }
+            Screen::Create => {
+                ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.45));
+                let (pw, x, y) = (260.0, cx - 130.0, h / 2.0 - 92.0);
+                ui.panel(x, y, pw, 184.0);
+                ui.center(cx, y + 9.0, "NOUVEAU MONDE", BRASS);
+                if inp.hit(K::Tab) {
+                    self.field ^= 1;
+                }
+                for (k, label) in ["Nom", "Graine (vide : au hasard)"].into_iter().enumerate() {
+                    let fy = y + 26.0 + k as f32 * 36.0;
+                    ui.text(x + 14.0, fy, label, DIM);
+                    let on = self.field == k as u8;
+                    ui.rect(x + 14.0, fy + 11.0, pw - 28.0, 17.0, hex(0x0c1120, 0.95));
+                    ui.frame(x + 14.0, fy + 11.0, pw - 28.0, 17.0, if on { BRASS } else { LINE });
+                    if ui.click && ui.over(x + 14.0, fy + 11.0, pw - 28.0, 17.0) {
+                        self.field = k as u8;
+                    }
+                    let v = if k == 0 { &mut self.name } else { &mut self.seed };
+                    if on {
+                        for c in inp.text.chars().filter(|c| !c.is_control() && crate::font::glyph(*c).is_some()) {
+                            if v.chars().count() < 28 {
+                                v.push(c);
+                            }
+                        }
+                        if inp.hit(K::Backspace) {
+                            v.pop();
+                        }
+                    }
+                    let s = if on && (self.t * 2.0) as i32 % 2 == 0 { format!("{v}_") } else { v.clone() };
+                    ui.text(x + 19.0, fy + 16.0, &s, CREAM);
+                }
+                let my = y + 102.0;
+                for (k, (t, d)) in [("Survie", "Mains vides. La nuit monte."), ("Créatif", "Tous les blocs, et le vol.")].into_iter().enumerate() {
+                    let bx = x + 14.0 + k as f32 * 118.0;
+                    let on = self.creative == (k == 1);
+                    if ui.button(bx, my, 114.0, 18.0, t, true) {
+                        self.creative = k == 1;
+                    }
+                    if on {
+                        ui.frame(bx, my, 114.0, 18.0, BRASS);
+                        ui.center(cx, my + 24.0, d, DIM);
+                    }
+                }
+                if ui.button(x + 14.0, y + 152.0, 114.0, 20.0, "Retour", true) {
+                    self.screen = Screen::Title;
+                }
+                if ui.button(x + 132.0, y + 152.0, 114.0, 20.0, "Créer", true) || inp.hit(K::Enter) {
+                    let n = if self.name.trim().is_empty() { "Nouveau monde".to_string() } else { self.name.trim().to_string() };
+                    let g = Game::create(&n, &self.seed, self.creative, self.set.radius);
+                    self.play(g);
+                }
+            }
+            Screen::Settings => {
+                ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.45));
+                let (pw, x, y) = (280.0, cx - 140.0, h / 2.0 - 104.0);
+                ui.panel(x, y, pw, 208.0);
+                ui.center(cx, y + 9.0, "RÉGLAGES", BRASS);
+                let held = inp.lmb;
+                let s = &mut self.set;
+                let (a, b, sw) = (x + 12.0, x + 142.0, 126.0);
+                let mut row = y + 26.0;
+                if let Some(v) = ui.slider(a, row, sw, &format!("Champ de vision : {}°", s.fov as i32), (s.fov - 50.0) / 60.0, held) {
+                    s.fov = (50.0 + v * 60.0).round();
+                }
+                if let Some(v) = ui.slider(b, row, sw, &format!("Souris : {} %", (s.sens * 100.0).round()), (s.sens - 0.2) / 2.3, held) {
+                    s.sens = ((0.2 + v * 2.3) * 20.0).round() / 20.0;
+                }
+                row += 22.0;
+                if let Some(v) = ui.slider(a, row, sw, &format!("Vue : {} blocs", s.radius * 32), (s.radius - 5) as f32 / 13.0, held) {
+                    s.radius = 5 + (v * 13.0).round() as i32;
+                }
+                if let Some(v) = ui.slider(b, row, sw, &format!("Finesse : {} %", (s.scale * 100.0).round()), (s.scale - 0.5) / 0.5, held) {
+                    s.scale = ((0.5 + v * 0.5) * 20.0).round() / 20.0;
+                }
+                row += 22.0;
+                if let Some(v) = ui.slider(a, row, sw, &format!("Volume : {} %", (s.volume * 100.0).round()), s.volume, held) {
+                    s.volume = v;
+                }
+                if let Some(v) = ui.slider(b, row, sw, &format!("Musique : {} %", (s.music * 100.0).round()), s.music, held) {
+                    s.music = v;
+                }
+                row += 22.0;
+                let oui = |b: bool| if b { "oui" } else { "non" };
+                if ui.button(a, row, sw, 16.0, &format!("Ombres : {}", oui(s.shadows)), true) {
+                    s.shadows = !s.shadows;
+                }
+                if ui.button(b, row, sw, 16.0, &format!("Synchro verticale : {}", oui(s.vsync)), true) {
+                    s.vsync = !s.vsync;
+                    self.apply = true;
+                }
+                row += 20.0;
+                if ui.button(a, row, sw, 16.0, &format!("Plein écran : {}", oui(s.full)), true) {
+                    s.full = !s.full;
+                    self.apply = true;
+                }
+                row += 24.0;
+                for (i, l) in ["ZQSD marcher · Espace sauter · Maj s'accroupir · Ctrl courir", "Clic casser · Clic droit poser ou activer · R forme du bloc", "1-9 et molette objets · F voler (créatif) · F2 capture · F3 infos"].into_iter().enumerate() {
+                    ui.center(cx, row + i as f32 * 11.0, l, DIM);
+                }
+                if ui.button(cx - 50.0, y + 184.0, 100.0, 18.0, "Retour", true) {
+                    self.set.store();
+                    self.screen = self.back.clone();
+                }
+            }
+            Screen::Pause => {
+                ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.5));
+                let (x, y) = (cx - 80.0, h / 2.0 - 60.0);
+                ui.panel(x, y, 160.0, 112.0);
+                ui.center(cx, y + 9.0, "PAUSE", BRASS);
+                if ui.button(x + 12.0, y + 24.0, 136.0, 20.0, "Reprendre", true) {
+                    self.screen = Screen::Play;
+                    self.want_grab = true;
+                }
+                if ui.button(x + 12.0, y + 48.0, 136.0, 20.0, "Réglages", true) {
+                    self.back = Screen::Pause;
+                    self.screen = Screen::Settings;
+                }
+                if ui.button(x + 12.0, y + 78.0, 136.0, 20.0, "Sauvegarder et quitter", true) {
+                    self.leave();
+                }
+            }
+            Screen::Play => {}
+        }
+    }
+    fn open_create(&mut self) {
+        self.screen = Screen::Create;
+        self.name.clear();
+        self.seed.clear();
+        self.field = 0;
+    }
+    fn load(&mut self, p: PathBuf, m: Meta) {
+        let g = Game::open(Some(p), m, self.set.radius);
+        self.play(g);
+    }
+    pub fn finish(&mut self) {
+        if let Some(g) = &mut self.game {
+            if g.dir.is_some() {
+                g.save();
+            }
+        }
+        self.set.store();
+    }
+}
+fn clipn(s: &str, n: usize) -> String {
+    if s.chars().count() > n { s.chars().take(n - 1).chain(['…']).collect() } else { s.into() }
+}
+
+/// Titre dessiné en gros pixels, le second A est une lanterne allumée.
+pub fn logo(ui: &mut Ui, cx: f32, y: f32, t: f32) {
+    let k = 6.0;
+    let word = "FANAL";
+    let w = ui.width(word) * k;
+    let mut x = (cx - w / 2.0).round();
+    for (i, c) in word.chars().enumerate() {
+        let (gw, rows) = crate::font::glyph(c).unwrap();
+        for (j, r) in rows.iter().enumerate().skip(3).take(7) {
+            for (n, on) in r.iter().enumerate() {
+                let (px, py) = (x + n as f32 * k, y + (j - 3) as f32 * k);
+                if *on {
+                    ui.rect(px + 2.0, py + 2.0, k, k, hex(0x05070d, 0.6));
+                }
+            }
+        }
+        for (j, r) in rows.iter().enumerate().skip(3).take(7) {
+            for (n, on) in r.iter().enumerate() {
+                let (px, py) = (x + n as f32 * k, y + (j - 3) as f32 * k);
+                let f = (j - 3) as f32 / 7.0;
+                if *on {
+                    let a = [1.0 - 0.10 * f, 0.95 - 0.23 * f, 0.84 - 0.42 * f, 1.0];
+                    ui.rect(px, py, k, k, a);
+                    ui.rect(px, py, k, 1.0, hex(0xffffff, 0.45));
+                } else if i == 3 && (1..=2).contains(&(j - 3)) && (1..=3).contains(&n) {
+                    let fl = 0.75 + 0.25 * (t * 5.0 + n as f32).sin() * (t * 2.3).cos();
+                    ui.rect(px, py, k, k, [1.0, 0.72, 0.26, fl]);
+                }
+            }
+        }
+        x += (gw as f32 + 1.0) * k;
+    }
+}
+
+fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
+    let (w, h) = (ui.w, ui.h);
+    let (cx, cy) = ((w / 2.0).floor(), (h / 2.0).floor());
+    if !g.ready {
+        ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 1.0));
+        logo(ui, cx, cy - 50.0, g.clock);
+        let p = (g.world.ready_radius / 2.5).clamp(0.0, 1.0);
+        ui.rect(cx - 60.0, cy + 20.0, 120.0, 4.0, INK2);
+        ui.rect(cx - 60.0, cy + 20.0, 120.0 * p, 4.0, BRASS);
+        ui.center(cx, cy + 32.0, "Le monde se dessine…", DIM);
+        return;
+    }
+    // réticule
+    for (x, y, a, b) in [(-3.0, 0.0, 2.0, 1.0), (2.0, 0.0, 2.0, 1.0), (0.0, -3.0, 1.0, 2.0), (0.0, 2.0, 1.0, 2.0)] {
+        ui.rect(cx + x, cy + y, a, b, hex(0xfff6e0, 0.85));
+    }
+    hotbar(ui, g, cx, h - 24.0);
+    if g.shape_t > 0.0 {
+        ui.center(cx, h - 52.0, SHAPES[g.shape as usize], [BRASS[0], BRASS[1], BRASS[2], (g.shape_t * 2.0).min(1.0)]);
+    }
+    for (i, (t, l)) in g.toast.iter().enumerate() {
+        ui.text(6.0, 20.0 + i as f32 * 11.0, t, [0.96, 0.94, 0.88, l.min(1.0)]);
+    }
+    if debug {
+        let p = g.pl.pos;
+        let s = g.world.gen.surf(p.x.floor() as i32, p.z.floor() as i32);
+        let td = env::tod(g.time) * 24.0;
+        for (i, t) in [
+            format!("{fps:.0} i/s · {} ", r.adapter_name),
+            format!("x {:.1}  y {:.1}  z {:.1} · graine {}", p.x, p.y, p.z, g.meta.seed),
+            format!("{} · jour {} {:02}:{:02}", s.biome.name(), env::day(g.time), td as i32, (td.fract() * 60.0) as i32),
+            format!("sections {}/{} · travaux {:?} · rayon {:.1}", r.stats[0], r.stats[1], g.world.inflight, g.world.ready_radius),
+        ].iter().enumerate() {
+            ui.text(5.0, 6.0 + i as f32 * 11.0, t, CREAM);
+        }
+    }
+}
+pub fn hotbar(ui: &mut Ui, g: &Game, cx: f32, y: f32) {
+    let x0 = cx - 9.0 * 20.0 / 2.0;
+    ui.rect(x0 - 2.0, y - 2.0, 184.0, 24.0, INK);
+    for i in 0..9 {
+        let x = x0 + i as f32 * 20.0;
+        let on = i == g.sel;
+        ui.rect(x + 1.0, y + 1.0, 18.0, 18.0, if on { hex(0x33415f, 0.95) } else { hex(0x1f2840, 0.8) });
+        slot(ui, &g.inv[i], x + 2.0, y + 2.0);
+        if on {
+            ui.frame(x, y, 20.0, 20.0, BRASS);
+        }
+    }
+}
+pub fn slot(ui: &mut Ui, s: &items::Stack, x: f32, y: f32) {
+    if s.empty() {
+        return;
+    }
+    ui.icon(s.id as u32, x, y, 16.0, [1.0; 4]);
+    if s.n > 1 {
+        ui.right(x + 17.0, y + 10.0, &s.n.to_string(), CREAM);
+    }
+    let m = items::durability(s.id);
+    if m > 0 && s.d > 0 {
+        let k = 1.0 - s.d as f32 / m as f32;
+        ui.rect(x + 1.0, y + 15.0, 14.0, 1.0, hex(0x05070d, 1.0));
+        ui.rect(x + 1.0, y + 15.0, (14.0 * k).max(1.0), 1.0, [1.0 - k * 0.6, 0.3 + 0.6 * k, 0.3, 1.0]);
+    }
+}
+
+/// Modèles en main et icônes de tous les objets.
+fn build_items(r: &mut Renderer, a: &mut Atlas) {
+    let list = items::all();
+    // icônes tracées en parallèle
+    let jobs: Vec<(u16, Vec<crate::render::EV>, Mat3, f32, Vec3)> = list.iter().map(|&i| {
+        if let Some(px) = items::pixel(i) {
+            (i, models::extrude(&px, 16, false), Mat3::IDENTITY, 0.96, Vec3::ZERO)
+        } else {
+            let s = state(i as u8, if i as u8 == BUISSON { 1 } else { 0 });
+            let k = def(s).kind;
+            if matches!(k, Kind::Cross | Kind::Torch | Kind::Ladder) {
+                let t = if i as u8 == BUISSON { tx::BUISSON_B } else { def(s).tex[0] };
+                let tint = def(s).tint;
+                let px = move |x: i32, y: i32| {
+                    let c = crate::textures::texel(t, x, y);
+                    let m = if tint { [0.62, 0.78, 0.40] } else { [1.0; 3] };
+                    (c[3] > 0.5).then(|| [(c[0] * m[0] * 255.0) as u8, (c[1] * m[1] * 255.0) as u8, (c[2] * m[2] * 255.0) as u8])
+                };
+                (i, models::extrude(&px, 32, false), Mat3::IDENTITY, 0.96, Vec3::ZERO)
+            } else {
+                let off = if k == Kind::Lamp { Vec3::new(0.0, 0.18, 0.0) } else { Vec3::ZERO };
+                (i, models::block(s), models::iso(), if k == Kind::Lamp { 0.92 } else { 0.60 }, off)
+            }
+        }
+    }).collect();
+    let n = 8;
+    let icons: Vec<Vec<(u16, Vec<u8>)>> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..n).map(|k| { let jobs = &jobs; sc.spawn(move || jobs.iter().skip(k).step_by(n).map(|j| (j.0, models::icon(&j.1, ICON as usize, j.2, j.3, j.4))).collect()) }).collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut all: Vec<_> = icons.into_iter().flatten().collect();
+    all.sort_by_key(|i| i.0);
+    for (i, px) in all {
+        a.add_icon(i as u32, &px);
+    }
+    for (i, v, ..) in jobs {
+        let m = r.add_model(v);
+        r.item_models.insert(i as u32, m);
+        if i < 256 && def(i).sculpt {
+            for sh in 1..8u32 {
+                let m = r.add_model(models::block(state(i as u8, sh as u8)));
+                r.item_models.insert(i as u32 | sh << 16, m);
+            }
+        }
+    }
+}
