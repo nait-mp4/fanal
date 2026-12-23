@@ -12,6 +12,7 @@ struct Globals {
   lamps: array<vec4f, 16>,
   beacons: array<vec4f, 4>,           // phares allumés : position relative du foyer, force
   wx: vec4f,                          // pluie, neige, sol mouillé, arc-en-ciel
+  betes: array<vec4f, 2>,             // bêtes lumineuses : position relative caméra, rayon
 };
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(0) @binding(1) var t_alb: texture_2d_array<f32>;

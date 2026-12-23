@@ -42,6 +42,7 @@ pub struct Globals {
     pub lamps: [Vec4; 16],
     pub beacons: [Vec4; 4],
     pub wx: Vec4,
+    pub betes: [Vec4; 2],
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, Default, Debug)]
@@ -91,6 +92,8 @@ pub struct Frame {
     pub sky: Sky,
     pub lantern: Option<(Vec3, f32, Vec3)>,
     pub lamps: Vec<Vec4>,
+    /// bêtes lumineuses
+    pub betes: [Vec4; 2],
     pub underwater: bool,
     pub wx: Vec4,
     pub exposure: f32,
@@ -747,12 +750,12 @@ impl Renderer {
         let v4 = |v: Vec3, w: f32| v.extend(w);
         let g = Globals {
             vp, ivp: vp.inverse(), cam_i: [ci.x as i32, ci.y as i32, ci.z as i32, 0], cam_f: v4(cf, f.time),
-            sun: v4(l, 0.0), sun_col: v4(s.light_col, 0.0), zen: v4(s.zen, 0.0), hor: v4(s.hor, 0.0), glow: v4(s.glow, s.night),
+            sun: v4(l, (1.0 - s.night) * (s.sun.y * 3.0).clamp(0.0, 1.0)), sun_col: v4(s.light_col, 0.0), zen: v4(s.zen, 0.0), hor: v4(s.hor, 0.0), glow: v4(s.glow, s.night),
             amb: v4(s.amb, 0.0), fog: Vec4::new(1.0, 1.0, 1.0, s.fog), casc, casc_d: Vec4::new(splits[0], splits[1], splits[2], 0.0),
             lantern: f.lantern.map_or(Vec4::ZERO, |l| v4(l.0, l.1)), lantern_col: f.lantern.map_or(Vec4::ZERO, |l| v4(l.2, 0.0)),
             misc: Vec4::new(t.w as f32, t.h as f32, f.underwater as u32 as f32, f.exposure),
             ink: Vec4::new(f.ink.x - cam.y as f32, f.ink.y, f.ink.z, s.moon_phase), moon: v4(-s.sun, s.spin), sund: v4(s.sun, 0.0),
-            extra: Vec4::new(f.far_cut, f.hurt, s.clouds, f.frost), lamps, beacons: f.beacons, wx: f.wx,
+            extra: Vec4::new(f.far_cut, f.hurt, s.clouds, f.frost), lamps, beacons: f.beacons, wx: f.wx, betes: f.betes,
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
         for (i, c) in casc.iter().enumerate() {

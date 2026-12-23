@@ -250,3 +250,17 @@ git worktree add ..\fanal-v0.17.0 v0.17.0; & ..\fanal-v0.17.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.18.0 v0.18.0; & ..\fanal-v0.18.0\Fanal.exe
 ```
+
+## v0.19.0 — La lanterne vivante
+
+- **Heure** : 16:56 · **écoulé** : 3 h 22
+- **Visible** : **le gobe-lueur**, un batracien des grottes qui avale les torches d'un coup de langue ; son ventre s'allume d'autant. Frappé, il les rend et détale ; nourri de trois lumières, il devient un compagnon qui remplace le fanal, retient l'encre et rend solide la pierre de veille. Vingt-deuxième étape au carnet.
+- **Captures en plus** : `captures/v0.19.0-gobe-lueur.png`.
+- **Tests** : `--test gobe` 9/9 (vol, fuite, apprivoisement, suite, lumière, rechargement, apparition sous terre), les dix-neuf autres scénarios sans échec.
+- **Corrigé** : le surcroît de couleur de midi annoncé en v0.17 n'agissait pas (seule la brume avait changé) ; il agit maintenant.
+- **Défauts connus** : deux gobe-lueurs au plus éclairent le décor en même temps ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.19.0 v0.19.0; & ..\fanal-v0.19.0\Fanal.exe
+```

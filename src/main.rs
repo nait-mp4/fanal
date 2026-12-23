@@ -33,6 +33,7 @@ mod hameaux;
 mod barque;
 mod chant;
 mod equerre;
+mod gobe;
 mod retour;
 mod optique;
 mod touches;

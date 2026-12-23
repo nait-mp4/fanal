@@ -288,7 +288,7 @@ impl Game {
         self.meta.deaths = self.deaths;
         self.meta.barques = self.barques.iter().map(|b| (b.p.into(), b.yaw)).collect();
         self.meta.nefs = self.nefs.iter().map(|n| n.store()).collect();
-        self.meta.mobs = self.mobs.iter().filter(|m| m.k <= crate::mobs::ECHASSIER && m.dead == 0.0).map(|m| Beast { k: m.k, var: m.var, p: m.p.into(), hp: m.hp, tame: m.tame, seed: m.seed }).collect();
+        self.meta.mobs = self.mobs.iter().filter(|m| (m.k <= crate::mobs::ECHASSIER || m.k == crate::gobe::GOBE && m.tame) && m.dead == 0.0).map(|m| Beast { k: m.k, var: m.var, p: m.p.into(), hp: m.hp, tame: m.tame, seed: m.seed }).collect();
         if self.hp <= 0.0 {
             // mort au moment de quitter : on reprendra au point de retour
             self.meta.pos = self.meta.spawn;
@@ -311,6 +311,8 @@ impl Game {
         let r = if !self.lit { 0.0 } else { match self.equipped[1].id { items::FANAL => 10.0, items::GRAND_FANAL => 16.0, _ => 0.0 } };
         // en barque, la lampe de proue remplace le fanal
         if let (true, Some(b)) = (r <= 0.0, self.bord.and_then(|i| self.barques.get(i))) { return Glow { pos: b.proue(), r: 11.0 }; }
+        // à défaut, le gobe-lueur apprivoisé qui se tient tout près
+        if let (true, Some(g)) = (r <= 0.0, self.gobe_proche()) { return g; }
         Glow { pos: self.pl.pos + DVec3::Y * 1.1, r }
     }
     pub fn say(&mut self, t: impl Into<String>) {
@@ -978,7 +980,8 @@ impl Game {
         let open = self.world.sky_light(eb.x, eb.y, eb.z) as f32 / 15.0;
         Frame {
             time: self.clock, sky, lantern, wx: self.wx(), frost: self.sky.cover,
-            lamps: self.levi_lamps(cp).into_iter().chain(self.meduse_lamps(cp)).chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
+            betes: { let l = self.gobe_lamps(cp); std::array::from_fn(|i| l.get(i).copied().filter(|v| gl.r <= 0.0 || ((gl.pos - cp).as_vec3() - v.truncate()).length() > 0.5).unwrap_or(Vec4::ZERO)) },
+            lamps: self.levi_lamps(cp).into_iter().chain(self.meduse_lamps(cp)).chain(self.gobe_lamps(cp)).chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
             underwater: noye, exposure: self.expo, ink: Vec4::new(lvl, dens * if noye { 0.22 } else { 1.0 } * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, self.open_s, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
             beacons: self.beacons(cp),
             far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents, view_ents, parts, ui: vec![], cam,

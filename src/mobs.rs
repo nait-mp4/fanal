@@ -3,6 +3,7 @@ use crate::blocks::*;
 use crate::env;
 use crate::game::Game;
 use crate::gen::{Biome, SEA};
+use crate::gobe::GOBE;
 use crate::items::{self, Stack};
 use crate::models;
 use crate::player::{sweep, Aabb};
@@ -23,7 +24,7 @@ pub const CARAPIER: u8 = 7;
 pub const VEILLEUR: u8 = 8;
 pub const MEDUSE: u8 = 9;
 pub const NAMES: [&str; 10] = ["Moutelle", "Échassier", "Lampyre", "Argentine", "Raie céleste", "Rôdeur d'encre", "Souffleur", "Carapier", "Veilleur", "Méduse veilleuse"];
-const STEP: f32 = 1.0 / 60.0;
+pub const STEP: f32 = 1.0 / 60.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum St {
@@ -66,7 +67,7 @@ pub struct Mob {
     pub cool: f32,
     a: f32,
     pub size: f32,
-    wet: bool,
+    pub wet: bool,
     bump: bool,
 }
 pub struct Shot {
@@ -84,6 +85,7 @@ pub fn body(k: u8) -> (f64, f64, f32) {
         RODEUR => (0.36, 2.25, 18.0),
         SOUFFLEUR => (0.52, 1.15, 12.0),
         VEILLEUR => (0.30, 1.85, 20.0),
+        GOBE => (0.42, 0.85, 8.0),
         MEDUSE => (0.42, 0.9, 4.0),
         _ => (0.70, 1.05, 26.0),
     }
@@ -91,10 +93,10 @@ pub fn body(k: u8) -> (f64, f64, f32) {
 pub fn hostile(k: u8) -> bool {
     (RODEUR..=CARAPIER).contains(&k)
 }
-fn fwd(yaw: f32) -> Vec3 {
+pub fn fwd(yaw: f32) -> Vec3 {
     Vec3::new(-yaw.sin(), 0.0, -yaw.cos())
 }
-fn yaw_of(d: Vec3) -> f32 {
+pub fn yaw_of(d: Vec3) -> f32 {
     (-d.x).atan2(-d.z)
 }
 fn wrap(a: f32) -> f32 {
@@ -115,7 +117,7 @@ impl Mob {
         let (w, h, _) = body(self.k);
         Aabb::feet(self.p, w, h)
     }
-    fn set(&mut self, s: St) {
+    pub fn set(&mut self, s: St) {
         if self.st != s {
             self.st = s;
             self.st_t = 0.0;
@@ -124,7 +126,7 @@ impl Mob {
     pub fn face(&mut self, d: Vec3) {
         self.turn(yaw_of(d), 0.08);
     }
-    fn turn(&mut self, to: f32, rate: f32) {
+    pub fn turn(&mut self, to: f32, rate: f32) {
         self.yaw += wrap(to - self.yaw).clamp(-rate, rate);
     }
 }
@@ -145,7 +147,7 @@ impl Game {
         wet(self.world.get(q.x, q.y, q.z))
     }
     /// Cherche un cap praticable proche de `d` : ni mur, ni gouffre, ni trop de lumière pour les bêtes d'encre.
-    fn steer(&mut self, m: &mut Mob, d: Vec3, drop: i32, lmax: f32) -> Vec3 {
+    pub fn steer(&mut self, m: &mut Mob, d: Vec3, drop: i32, lmax: f32) -> Vec3 {
         let (w, h, _) = body(m.k);
         for i in 0..8 {
             let a = [0.0f32, 0.5, -0.5, 1.05, -1.05, 1.7, -1.7, 2.6][i] * m.side;
@@ -220,6 +222,7 @@ impl Game {
                     SOUFFLEUR => self.think_souffleur(m),
                     CARAPIER => self.think_carapier(m),
                     MEDUSE => self.think_meduse(m),
+                    GOBE => self.think_gobe(m),
                     VEILLEUR => {
                         let w = self.think_veilleur(m);
                         let v = if w == Vec3::ZERO { w } else { self.steer(m, w.normalize(), 2, 99.0) * w.length() };
@@ -246,7 +249,7 @@ impl Game {
             l.retain(|m| {
                 let far = flat(m.p - here).length();
                 let gone = m.dead > if hostile(m.k) { 0.9 } else { 0.75 };
-                !(gone || (!m.tame && far > 100.0) || (hostile(m.k) && far > 62.0) || (m.k == LAMPYRE && far > 48.0) || (m.k == MEDUSE && far > 72.0) || m.p.y < -8.0)
+                !(gone || (!m.tame && far > 100.0) || (hostile(m.k) && far > 62.0) || (m.k == LAMPYRE && far > 48.0) || (m.k == GOBE && !m.tame && far > 62.0) || (m.k == MEDUSE && far > 72.0) || m.p.y < -8.0)
             });
             l.append(&mut self.mobs);
             self.mobs = l;
@@ -260,7 +263,7 @@ impl Game {
     }
 
     /// Marche, chute, flottaison. `want` = vitesse voulue.
-    fn walk_phys(&mut self, m: &mut Mob, want: Vec3, jump: f32) {
+    pub fn walk_phys(&mut self, m: &mut Mob, want: Vec3, jump: f32) {
         let (w, h, _) = body(m.k);
         m.wet = self.wet_at(m.p + DVec3::Y * h * 0.35);
         let k = if m.ground { 11.0 } else if m.wet { 4.0 } else { 1.6 } * STEP;
@@ -789,6 +792,7 @@ impl Game {
                     m.goal = self.pl.pos;
                     m.a = 5.0;
                 }
+                GOBE => self.gobe_rend(&mut m),
                 SOUFFLEUR if m.st == St::Wind => { m.set(St::Back); m.cool = 1.6; }
                 RODEUR if m.st == St::Strike && m.st_t < 0.42 && k > 0.8 => { m.set(St::Back); m.cool = 0.8; }
                 _ => {}
@@ -833,6 +837,7 @@ impl Game {
         if !loot || self.meta.creative { return; }
         let r = self.rng.int(0, 2) as u16;
         let l: Vec<(u16, u16)> = match m.k {
+            GOBE => vec![(TORCHE as u16, m.var as u16), (items::LUEUR, 1)],
             MEDUSE => vec![(items::LUEUR, 1)],
             MOUTELLE => vec![(items::VIANDE, 1 + r), (items::FIBRE, 2 + r)],
             ECHASSIER => vec![(items::VIANDE, 1 + r / 2), (items::FIBRE, 1)],
@@ -849,6 +854,7 @@ impl Game {
     /// Clic droit sur une bête : la nourrir.
     pub fn pet(&mut self, i: usize) -> bool {
         if self.mobs[i].k == VEILLEUR { self.parler(i); return true; }
+        if self.mobs[i].k == GOBE { return self.gobe_nourrir(i); }
         if self.mobs[i].k != MOUTELLE || self.held().id != items::BAIES || self.mobs[i].tame && self.mobs[i].hp >= 8.0 {
             return false;
         }
@@ -988,6 +994,18 @@ impl Game {
             let q = here.floor().as_ivec3() + IVec3::new(self.rng.int(-22, 22), self.rng.int(-5, 7), self.rng.int(-22, 22));
             if self.world.loaded(q.x, q.z) && self.world.get(q.x, q.y, q.z) == 0 && (1..7).any(|k| id(self.world.get(q.x, q.y - k, q.z)) == MOUSSE) { self.spawn(LAMPYRE, q.as_dvec3() + DVec3::splat(0.5)); }
         }
+        // gobe-lueurs : un ou deux par réseau de grottes
+        if here.y < self.world.gen.surf(here.x as i32, here.z as i32).h as f64 - 9.0 && self.rng.f() < 0.12 && self.count(|k| k == GOBE) < 2 {
+            for _ in 0..10 {
+                let a = self.rng.f() * TAU;
+                let r = 11.0 + self.rng.f() * 13.0;
+                let q = IVec3::new((here.x as f32 + a.cos() * r) as i32, here.y as i32 + self.rng.int(-5, 5), (here.z as f32 + a.sin() * r) as i32);
+                if !self.world.loaded(q.x, q.z) || self.world.get(q.x, q.y, q.z) != 0 || self.hard(q + IVec3::Y) || !self.hard(q - IVec3::Y) || self.world.block_light(q.x, q.y, q.z) > 5 || self.world.sky_light(q.x, q.y, q.z) > 2 { continue; }
+                if self.sees(self.pl.eye(1.0), q.as_dvec3() + DVec3::splat(0.5)) { continue; }
+                self.spawn(GOBE, q.as_dvec3() + DVec3::new(0.5, 0.05, 0.5));
+                break;
+            }
+        }
         // sous terre
         if here.y < self.world.gen.surf(here.x as i32, here.z as i32).h as f64 - 9.0 && !self.meta.creative && self.count(|k| k == CARAPIER) < 3 {
             for _ in 0..12 {
@@ -1010,7 +1028,7 @@ impl Game {
             let p = m.prev.lerp(m.p, al);
             let rel = (p - cam).as_vec3();
             if rel.length() > 110.0 { continue; }
-            let rig = &rigs[if m.k == VEILLEUR { crate::sculpt::HABITANT + m.var.min(3) as usize } else if m.k == MEDUSE { crate::sculpt::MEDUSE } else if m.k == MOUTELLE && m.var > 0 { 7 + m.var as usize } else { m.k as usize }];
+            let rig = &rigs[if m.k == VEILLEUR { crate::sculpt::HABITANT + m.var.min(3) as usize } else if m.k == GOBE { crate::sculpt::GOBE } else if m.k == MEDUSE { crate::sculpt::MEDUSE } else if m.k == MOUTELLE && m.var > 0 { 7 + m.var as usize } else { m.k as usize }];
             let mut w = Mat4::from_translation(rel - Vec3::Y * m.lift) * Mat4::from_rotation_y(m.yaw) * Mat4::from_scale(Vec3::splat(m.size));
             let mut tint = Vec4::ZERO;
             if m.hurt > 0.0 { tint = Vec4::new(1.0, 0.16, 0.12, m.hurt * 0.6); }
@@ -1029,7 +1047,7 @@ impl Game {
             }
             let at = p + DVec3::Y * (body(m.k).1 * 0.6).min(1.4);
             let li = self.inst(Mat4::IDENTITY, at, tint);
-            for (i, l) in pose(m, self.clock) {
+            for (i, l) in if m.k == GOBE { crate::gobe::pose(m, self.clock) } else { pose(m, self.clock) } {
                 let q = w * l;
                 out.push((rig[i], EInst { m: [q.row(0).into(), q.row(1).into(), q.row(2).into()], ..li }));
             }
@@ -1263,6 +1281,11 @@ pub fn parade(g: &mut Game, kinds: &[u8], pace: f32) {
         m.st = if pace > 0.0 { St::Walk } else { St::Idle };
         m.amp = pace;
         m.walk = 1.0;
+        if *k == GOBE {
+            m.var = i as u8 % 4;
+            if i == 1 { (m.st, m.st_t, m.goal) = (St::Strike, 0.2, p + (fwd(m.yaw) * 1.8).as_dvec3() + DVec3::Y * 0.9); }
+            if i == 2 { (m.amp, m.vel) = (1.0, Vec3::Y * 4.0); m.p.y += 0.5; m.prev = m.p; } else { m.ground = true; }
+        }
         g.mobs.push(m);
     }
 }

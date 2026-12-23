@@ -170,7 +170,7 @@ fn code(s: Sfx) -> u32 {
         Sfx::Roar => 15,
         Sfx::Tir => 16,
         Sfx::Note(n, c) => 400 + c as u32 * 3 + (n as u32 / 5).min(2),
-        Sfx::Mob(k, w) => 200 + k as u32 * 10 + w as u32,
+        Sfx::Mob(k, w) => 200 + k as u32 * 10 + w as u32 + if k >= 10 { 20 } else { 0 },
     }
 }
 pub fn bank() -> Bank {
@@ -214,6 +214,12 @@ pub fn bank() -> Bank {
     put(11, vec![a]);
     put(12, (0..3).map(|i| bell(660.0 * [1.0, 1.125, 1.5][i], 0.9, &[(1.0, 0.6, 5.0), (1.5, 0.35, 6.0), (2.76, 0.2, 9.0)])).collect());
     put(13, vec![{ let a = bell(110.0, 1.8, &[(1.0, 1.0, 2.0), (1.5, 0.6, 2.4), (2.0, 0.5, 3.0), (3.0, 0.3, 4.0)]); let c = thud(&mut r, 0.5, 300.0, 0.8, 8.0, 1.0, 60.0, 0.0); mix(a, &c, 0.0, 0.8) }]);
+    // gobe-lueur : coassement de verre, saut mou
+    let gb = |w: u32| 320 + w;
+    put(gb(0), (0..3).map(|i| { let p = 150.0 + 22.0 * i as f32; let a = voice(&mut r, 0.34, &|k| p * (1.0 + 0.5 * (k * 3.14).sin()), 520.0, 1500.0, 0.6, 0.06, 0.0); let c = bell(p * 6.0, 0.7, &[(1.0, 0.7, 6.0), (2.76, 0.3, 11.0)]); mix(a, &c, 0.12, 0.35) }).collect());
+    put(gb(1), vec![voice(&mut r, 0.28, &|k| 330.0 - 150.0 * k, 700.0, 1900.0, 0.8, 0.12, 0.0)]);
+    put(gb(2), vec![voice(&mut r, 0.7, &|k| 260.0 - 170.0 * k, 600.0, 1500.0, 0.7, 0.1, 0.05)]);
+    put(gb(3), (0..2).map(|i| thud(&mut r, 0.14, 420.0 + 60.0 * i as f32, 0.8, 26.0, 0.8, 120.0, 0.0)).collect());
     // carillons : quatre timbres, trois registres chacun
     for reg in 0..3u32 {
         let f = midi(62.0 + crate::chant::GAMME[reg as usize * 5 + 2] as f32);

@@ -48,6 +48,19 @@ fn lantern_at(rel: vec3f, n: vec3f, wrap: f32) -> f32 {
   let k = 1.0 - d / r;
   return k * k * mix(0.35 + 0.65 * max(dot(n, v / max(d, 0.01)), 0.0), 1.0, wrap);
 }
+/// Lueur des bêtes qui portent de la lumière.
+fn betes_at(rel: vec3f, n: vec3f, wrap: f32) -> f32 {
+  var s = 0.0;
+  for (var i = 0; i < 2; i++) {
+    let b = g.betes[i];
+    let v = b.xyz - rel;
+    let d = length(v);
+    if (b.w < 0.1 || d > b.w) { continue; }
+    let k = 1.0 - d / b.w;
+    s += k * k * mix(0.35 + 0.65 * max(dot(n, v / max(d, 0.01)), 0.0), 1.0, wrap);
+  }
+  return s;
+}
 struct Mat { alb: vec3f, n: vec3f, light: vec4f, ao: f32, emi: f32, gloss: f32, leaf: f32 };
 fn shade(m0: Mat, rel: vec3f, gn: vec3f) -> vec3f {
   var m = m0;
@@ -103,6 +116,7 @@ fn shade(m0: Mat, rel: vec3f, gn: vec3f) -> vec3f {
   let lamp = b * b * (0.45 + 0.75 * b) * vec3f(1.5, 1.32, 1.2);
   c += lamp * mix(ao, 1.0, 0.4);
   c += g.lantern_col.rgb * lantern_at(rel, m.n, m.leaf) * mix(ao, 1.0, 0.3);
+  c += vec3f(1.55, 1.02, 0.50) * betes_at(rel, m.n, m.leaf) * mix(ao, 1.0, 0.3);
   // éclaircissement léger au ras de l'horizon : détache les arêtes
   let rim = pow(1.0 - max(dot(gn, v), 0.0), 4.0) * 0.10 * sk * (1.0 - m.leaf);
   var o = m.alb * (c + sun) + g.amb.rgb * rim + m.alb * m.emi * 2.2;

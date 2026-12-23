@@ -91,7 +91,7 @@ fn sculpt(lo: [i32; 3], hi: [i32; 3], scale: f32, seed: u32, f: F) -> Part {
 /// Tous les modèles, dans l'ordre de `mobs::Kind` (les variantes suivent leur espèce).
 pub fn all() -> Vec<Vec<Part>> {
     vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare(), gardien(0x2b3a66, 0x3f5488, 0xc4472f, 0xe0653c), leviathan(),
-        gardien(0xa8854a, 0xd6b878, 0x9c3a34, 0xc85a44), gardien(0x5a2f28, 0x8a4c38, 0x2c2f3c, 0x454a5c), gardien(0x1f5a58, 0x38867c, 0xe0a840, 0xf4cc78), gardien(0x4a3464, 0x70528e, 0xd8cfb8, 0xf4ecd8), meduse(), barque()]
+        gardien(0xa8854a, 0xd6b878, 0x9c3a34, 0xc85a44), gardien(0x5a2f28, 0x8a4c38, 0x2c2f3c, 0x454a5c), gardien(0x1f5a58, 0x38867c, 0xe0a840, 0xf4cc78), gardien(0x4a3464, 0x70528e, 0xd8cfb8, 0xf4ecd8), meduse(), barque(), gobe()]
 }
 
 pub const PHARE: usize = 10;
@@ -101,6 +101,7 @@ pub const LEVIATHAN: usize = 12;
 pub const HABITANT: usize = 13;
 pub const MEDUSE: usize = 17;
 pub const BARQUE: usize = 18;
+pub const GOBE: usize = 19;
 /// Le joueur vu du dehors : veilleur encapuchonné. Parties : buste, tête, bras, jambe, fanal.
 fn gardien(ca: u32, cb: u32, sa: u32, sb: u32) -> Vec<Part> {
     let coat = |h: f32| mixc(ca, cb, h);
@@ -520,6 +521,39 @@ fn carapier() -> Vec<Part> {
     let leg = sculpt([-1, -6, -2], [9, 4, 2], 1.0, 83, &|p, h| (cap(p, Vec3::ZERO, vec3(5.0, 2.0, 0.0), 1.3, 1.1).min(cap(p, vec3(5.0, 2.0, 0.0), vec3(7.6, -5.4, 0.0), 1.1, 0.6)) < 0.0).then(|| Px(mixc(0x3a344e, 0x6a5a50, h), 0, false)));
     let belly = sculpt([-9, 1, -10], [9, 5, 12], 1.0, 84, &|p, h| (ell(p, vec3(0.0, 4.0, 1.0), vec3(8.4, 2.8, 10.4)) < 0.0).then(|| Px(mixc(0xe09a7a, 0xc0705a, h + ((p.z as i32) % 3 == 0) as u8 as f32 * 0.4), 0, false)));
     vec![shell, head, leg, belly]
+}
+
+/// Gobe-lueur : crapaud trapu. Parties : corps, ventre éteint, ventre allumé, tête, mâchoire, patte arrière, patte avant, langue.
+fn gobe() -> Vec<Part> {
+    let peau = |p: Vec3, h: f32| {
+        // verrues orangées semées sur le dos
+        let v = n3(77, p.x * 0.42, p.y * 0.42, p.z * 0.42);
+        if v > 0.34 && p.y > 3.0 { mixc(0xe08a3c, 0xffb860, h) } else { mixc(0x2a5a58, 0x4f8f7c, h * 0.5 + (p.y - 2.0) * 0.07) }
+    };
+    let corps = sculpt([-9, 0, -8], [9, 13, 11], 1.0, 331, &|p, h| (ell(p, vec3(0.0, 5.6, 1.6), vec3(7.2, 5.6, 7.6)) < 0.0).then(|| Px(peau(p, h), 0, false)));
+    let ventre = |on: bool| sculpt([-7, -6, -8], [7, 6, 6], 1.0, 332, &move |p, h| {
+        if ell(p, vec3(0.0, 0.0, -1.0), vec3(5.9, 4.9, 6.0)) > 0.0 { return None; }
+        let cote = (p.x.abs() * 0.9 + p.y * 0.25 + 40.0) % 3.4 < 0.7;
+        if on { if cote { Some(Px(mixc(0x9a4a18, 0xc06a24, h), 60, false)) } else { lum(mixc(0xe88020, 0xffc860, 0.75 - p.y.abs() * 0.14 + h * 0.25), 95) } }
+        else { px(if cote { mixc(0x8a7a5c, 0xa08e6a, h) } else { mixc(0xb9c0a4, 0xd8dcc0, h) }) }
+    });
+    let tete = sculpt([-8, 0, -9], [8, 9, 3], 1.0, 333, &|p, h| {
+        let q = vec3(p.x.abs(), p.y, p.z);
+        let oeil = (q - vec3(4.2, 4.6, -3.0)).length();
+        if oeil < 2.4 {
+            if q.z < -4.3 && (q.x - 4.5).abs() < 0.8 { return px(0x120c1c); }
+            return if q.y > 6.0 { Some(Px(peau(p, h), 0, false)) } else { lum(0xf0b840, 40) };
+        }
+        (ell(p, vec3(0.0, 0.0, -2.0), vec3(6.6, 4.6, 6.2)) < 0.0).then(|| Px(if p.y < 1.0 { mixc(0xc8d0a8, 0x9fb08a, h) } else { peau(p + Vec3::Y * 5.0, h) }, 0, false))
+    });
+    let machoire = sculpt([-7, -4, -9], [7, 0, 3], 1.0, 334, &|p, h| (ell(p, vec3(0.0, 0.0, -2.0), vec3(6.2, 3.0, 5.9)) < 0.0).then(|| Px(if p.y > -1.0 { mixc(0xd0607a, 0xf08a94, h) } else { mixc(0xc8d0a8, 0xe4e8c8, h) }, 0, false)));
+    let arriere = sculpt([-2, -6, -5], [6, 4, 6], 1.0, 335, &|p, h| {
+        let d = ell(p, vec3(1.4, 0.0, 0.0), vec3(2.6, 3.4, 4.4)).min(cap(p, vec3(2.2, -1.0, 3.0), vec3(2.6, -4.4, -1.0), 1.4, 1.1)).min(cap(p, vec3(2.6, -4.6, 0.0), vec3(3.2, -4.8, -4.4), 1.0, 0.9));
+        (d < 0.0).then(|| Px(if p.y < -3.6 { mixc(0xe08a3c, 0xffb860, h) } else { peau(p + Vec3::Y * 4.0, h) }, 0, false))
+    });
+    let avant = sculpt([-2, -6, -4], [4, 2, 3], 1.0, 336, &|p, h| (cap(p, Vec3::ZERO, vec3(1.0, -4.2, -0.5), 1.6, 1.1).min(cap(p, vec3(1.0, -4.8, 0.0), vec3(1.4, -4.8, -2.6), 0.9, 0.9)) < 0.0).then(|| Px(if p.y < -3.6 { mixc(0xe08a3c, 0xffb860, h) } else { peau(p + Vec3::Y * 4.0, h) }, 0, false)));
+    let langue = sculpt([-1, -1, -8], [1, 1, 0], 1.0, 337, &|p, h| Some(Px(if p.z < -6.0 { 0xffb0b8 } else { mixc(0xd0607a, 0xf08a94, h) }, 40, false)));
+    vec![corps, ventre(false), ventre(true), tete, machoire, arriere, avant, langue]
 }
 
 /// Barque vers −Z. Parties : coque, lampe de proue, rame (axe +X, tolet à l'origine).

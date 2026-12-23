@@ -33,6 +33,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "photo" => photo(b),
         "equerre" => equerre(b),
         "chant" => chant(b),
+        "gobe" => gobe(b),
         "touches" => touches(b),
         "vitrail" => vitrail(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
@@ -987,6 +988,106 @@ fn touches(b: &mut Bot) {
     let n = b.a.set.touches.len();
     b.check("« Par défaut » rend les touches d'origine", n == 0);
     crate::touches::publier(&[]);
+}
+fn gobe(b: &mut Bot) {
+    use crate::gobe::{portee, GOBE};
+    let mut g = Game::create("Essai gobe", "fanal", false, 6);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    b.g().freeze_time = true;
+    b.g().time = env_time(1, 12.0);
+    let p = arena(b, 12);
+    let at = |x: i32, z: i32| (p + IVec3::new(x, 0, z)).as_dvec3() + DVec3::new(0.5, 0.02, 0.5);
+    // il repère une torche et l'avale
+    let q = p + IVec3::new(3, 0, -9);
+    b.g().put(q, TORCHE as u16);
+    b.g().spawn(GOBE, at(-4, -8));
+    b.hold(&[], 0.5);
+    let mut t = 0.0;
+    while id(b.g().world.get(q.x, q.y, q.z)) == TORCHE && t < 15.0 { b.hold(&[], 0.1); t += 0.1; }
+    b.hold(&[], 0.2);
+    let v = b.g().mobs[0].var;
+    b.check(&format!("il traverse le pré et avale la torche ({t:.1} s, ventre {v})"), t < 15.0 && v == 1);
+    let m = b.g().mobs[0].p;
+    let (l, loin) = (b.g().gobe_light(m + DVec3::Y * 0.5), b.g().gobe_light(m + DVec3::X * 20.0));
+    b.check(&format!("son ventre éclaire alentour ({l:.1} de près, {loin:.1} au loin)"), l > 10.0 && loin == 0.0);
+    // bousculé, il rend la torche et détale
+    b.g().drops.clear();
+    b.g().mobs[0].p = at(0, -2);
+    b.g().mobs[0].prev = at(0, -2);
+    b.g().mobs[0].vel = glam::Vec3::ZERO;
+    b.look_at(at(0, -2) + DVec3::Y * 0.45);
+    b.hold(&[], 0.03);
+    b.mouse(true, 0.05);
+    let n: u16 = b.g().drops.iter().filter(|d| d.s.id == TORCHE as u16).map(|d| d.s.n).sum();
+    let (v, d0) = (b.g().mobs[0].var, (b.g().mobs[0].p - b.g().pl.pos).length());
+    b.hold(&[], 2.0);
+    let d1 = (b.g().mobs[0].p - b.g().pl.pos).length();
+    b.check(&format!("frappé, il recrache {n} torche et s'enfuit ({d0:.1} puis {d1:.1} blocs)"), n == 1 && v == 0 && d1 > d0 + 2.0);
+    // apprivoisé avec trois torches
+    b.g().mobs.clear();
+    b.g().drops.clear();
+    b.g().spawn(GOBE, at(0, -2));
+    b.g().inv[0] = Stack::new(TORCHE as u16, 5);
+    b.g().sel = 0;
+    for _ in 0..3 {
+        b.g().mobs[0].p = at(0, -2);
+        b.g().mobs[0].prev = at(0, -2);
+        b.g().mobs[0].vel = glam::Vec3::ZERO;
+        b.look_at(at(0, -2) + DVec3::Y * 0.45);
+        b.hold(&[], 0.02);
+        b.mouse(false, 0.02);
+        b.hold(&[], 0.35);
+    }
+    let (t, v, n) = (b.g().mobs[0].tame, b.g().mobs[0].var, b.g().inv[0].n);
+    b.check(&format!("trois torches offertes l'attachent (ventre {v}, reste {n})"), t && v == 3 && n == 2);
+    // il suit, et sa lumière vaut un fanal
+    b.g().pl.pos = at(0, 10);
+    b.g().pl.prev = at(0, 10);
+    b.hold(&[], 6.0);
+    let d = (b.g().mobs[0].p - b.g().pl.pos).length();
+    let g = b.g().glow();
+    b.check(&format!("il suit ({d:.1} blocs) et sert de fanal (portée {:.1})", g.r), d < 5.0 && g.r == portee(3));
+    // sa lumière compose la pierre de veille
+    let k = b.g().mobs[0].p.floor().as_ivec3() + IVec3::new(1, 0, 0);
+    b.g().time = env_time(1, 23.0);
+    b.g().put(k, VOILE as u16);
+    b.hold(&[], 0.1);
+    let g = b.g().glow();
+    let mur = |b: &mut Bot, r: f32| crate::player::phase_solid(&b.g().world, VOILE as u16, k.x, k.y, k.z, &crate::player::Glow { pos: g.pos, r });
+    let (avec, sans) = (mur(b, g.r), mur(b, 0.0));
+    b.check(&format!("sa lumière rend solide la pierre de veille ({avec}), le noir l'efface ({sans})"), avec && !sans);
+    b.g().put(k, 0);
+    // il ne mange plus les torches de son ami
+    b.g().time = env_time(1, 12.0);
+    let q = p + IVec3::new(2, 0, 8);
+    b.g().put(q, TORCHE as u16);
+    b.hold(&[], 4.0);
+    let s = b.g().world.get(q.x, q.y, q.z);
+    b.check("apprivoisé, il laisse vos torches en paix", id(s) == TORCHE);
+    // retrouvé au rechargement
+    b.g().save();
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai gobe").expect("monde listé");
+    let g = Game::open(Some(dir), mt, 6);
+    b.a.play(g);
+    b.load();
+    let ok = b.g().mobs.iter().any(|m| m.k == GOBE && m.tame && m.var == 3);
+    b.check("le compagnon est là au rechargement, ventre plein", ok);
+    // et les grottes en abritent
+    let y = 34;
+    let c0 = IVec3::new(p.x, y, p.z);
+    for x in -20..=20 { for z in -20..=20 { for h in -1..5 { b.g().world.set(c0.x + x, c0.y + h, c0.z + z, if h < 0 || h == 4 || x.abs() == 20 || z.abs() == 20 || (x.rem_euclid(7) == 0 && z.rem_euclid(5) < 3) { ROCHE as u16 } else { 0 }); } } }
+    b.g().mobs.clear();
+    b.g().pl.pos = c0.as_dvec3() + DVec3::new(3.5, 0.02, 0.5);
+    b.g().pl.prev = b.g().pl.pos;
+    b.g().no_spawn = false;
+    let mut t = 0.0;
+    while b.g().count(|k| k == GOBE) == 0 && t < 40.0 { b.hold(&[], 0.5); b.g().hp = 20.0; b.g().mobs.retain(|m| m.k == GOBE); t += 0.5; }
+    let n = b.g().count(|k| k == GOBE);
+    b.check(&format!("un gobe-lueur apparaît sous terre ({t:.1} s)"), n >= 1);
 }
 fn chant(b: &mut Bot) {
     let mut g = Game::create("Essai chant", "fanal", false, 6);

@@ -12,7 +12,7 @@ use crate::ui::*;
 
 pub const CASE: i32 = 64;
 /// (titre, explication)
-pub const PAS: [(&str, &str); 21] = [
+pub const PAS: [(&str, &str); 22] = [
     ("Abattre un arbre", "Mains nues, clic gauche maintenu sur un tronc."),
     ("Tailler une pioche", "Sac (E) : tronc, planches, bâtons, puis l'outil."),
     ("Porter une lumière", "Houille et bâton font une torche. Le fanal attend au pied du premier phare."),
@@ -34,9 +34,10 @@ pub const PAS: [(&str, &str); 21] = [
     ("Voyager dans la lumière", "Un vitrail azur devant une lentille : le rayon porte. Les miroirs le font tourner."),
     ("Bâtir en miroir", "Posez une équerre : ce que vous bâtissez autour se reflète de l'autre côté."),
     ("Faire chanter la lumière", "Des carillons sur le trajet d'un rayon : chaque case est un temps, chaque couleur un timbre."),
+    ("Adopter une lanterne vivante", "Le gobe-lueur des grottes avale les torches. Offrez-lui en trois : il vous suivra."),
 ];
 /// Ordre de lecture : l'aube ferme la marche.
-const ORDRE: [usize; 21] = [0, 1, 2, 3, 4, 19, 5, 17, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 18, 20, 14];
+const ORDRE: [usize; 22] = [0, 1, 2, 3, 4, 19, 5, 17, 6, 7, 8, 9, 21, 10, 16, 11, 12, 13, 15, 18, 20, 14];
 pub const CAVEAU: u32 = 1;
 pub const VOL: u32 = 2;
 pub const ILE: u32 = 4;
@@ -60,7 +61,7 @@ impl Game {
             2 => has(&|i| i == TORCHE as u16 || i == LANTERNE as u16) || !self.equipped[1].empty(),
             3 => self.furnaces.values().any(|f| f.burn > 0.0),
             4 => env::day(self.time) > 1 && env::tod(self.time) > 0.25,
-            5 => self.mobs.iter().any(|b| b.tame),
+            5 => self.mobs.iter().any(|b| b.tame && b.k != crate::gobe::GOBE),
             6 => !m.seen.is_empty() || !m.phares.is_empty(),
             7 => !m.phares.is_empty(),
             8 => has(&|i| i == items::L_FER),
@@ -71,6 +72,7 @@ impl Game {
             13 => m.phares.len() >= 3,
             17 => m.flags & MER != 0,
             18 => m.flags & PORTE_AZUR != 0,
+            21 => self.mobs.iter().any(|b| b.tame && b.k == crate::gobe::GOBE),
             20 => m.flags & CHANT != 0,
             19 => m.flags & REFLET != 0,
             16 => !m.habites.is_empty(),
