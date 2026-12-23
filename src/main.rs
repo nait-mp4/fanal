@@ -30,6 +30,7 @@ mod textures;
 mod tools;
 mod truelle;
 mod hameaux;
+mod barque;
 mod optique;
 mod ui;
 mod world;

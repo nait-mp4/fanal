@@ -43,7 +43,7 @@ fn shade(m0: Mat, rel: vec3f, gn: vec3f) -> vec3f {
   if (g.extra.w > 0.01 && gn.y > 0.35) {
     let q = floor(wp.xz * 16.0 + 0.01) / 16.0;
     let sn = smoothstep(0.0, 0.10, g.extra.w * 1.25 - 0.62 * fbm(q * 0.55) - 0.40 * vnoise(q * 5.0)) * smoothstep(0.78, 0.95, m.light.w) * step(1.6, length(rel));
-    m.alb = mix(m.alb, vec3f(0.80, 0.84, 0.92) * (0.93 + 0.10 * vnoise(q * 16.0)), sn);
+    m.alb = mix(m.alb, vec3f(0.62, 0.68, 0.79) * (0.93 + 0.10 * vnoise(q * 16.0)), sn);
     m.gloss = mix(m.gloss, 0.25, sn);
     m.leaf *= 1.0 - sn;
   }
@@ -71,7 +71,7 @@ fn shade(m0: Mat, rel: vec3f, gn: vec3f) -> vec3f {
   }
   if (g.misc.z > 0.5 && wp.y < 72.95) {
     let dw = max(72.9 - wp.y, 0.0);
-    sun *= exp(-dw * vec3f(0.060, 0.022, 0.018)) * (0.50 + 3.4 * caustic(wp.xz + l.xz / max(l.y, 0.2) * dw, g.cam_f.w) * exp(-dw * 0.03));
+    sun *= exp(-dw * vec3f(0.060, 0.022, 0.018)) * (0.42 + 2.5 * caustic(wp.xz + l.xz / max(l.y, 0.2) * dw, g.cam_f.w) * exp(-dw * 0.03));
   }
   // ambiance : ciel au-dessus, rebond chaud du sol en dessous
   let s = skyw;

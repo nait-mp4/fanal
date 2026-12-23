@@ -16,7 +16,7 @@ impl Game {
         if id(s) != COFFRE || self.chests.contains_key(&key(p)) {
             return;
         }
-        let k = meta(s) & 7;
+        let k = meta(s) & 15;
         if k == 4 || k == 5 { self.flag(crate::carnet::CAVEAU); }
         let c = if k == 0 { vec![items::Stack::default(); 27] } else { ruins::loot(self.meta.seed, [p.x, p.y, p.z], k) };
         self.chests.insert(key(p), c);
@@ -138,6 +138,7 @@ impl Game {
         self.pl.prev = self.pl.pos;
         self.pl.vel = Vec3::ZERO;
         self.pl.peak = self.pl.pos.y;
+        self.bord = None;
         self.ready = false;
         self.hop = 1.0;
         self.sound(Sfx::Phase, None, 1.0);

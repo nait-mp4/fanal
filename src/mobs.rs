@@ -21,7 +21,8 @@ pub const SOUFFLEUR: u8 = 6;
 pub const CARAPIER: u8 = 7;
 /// Habitant d'un hameau rallumé.
 pub const VEILLEUR: u8 = 8;
-pub const NAMES: [&str; 9] = ["Moutelle", "Échassier", "Lampyre", "Argentine", "Raie céleste", "Rôdeur d'encre", "Souffleur", "Carapier", "Veilleur"];
+pub const MEDUSE: u8 = 9;
+pub const NAMES: [&str; 10] = ["Moutelle", "Échassier", "Lampyre", "Argentine", "Raie céleste", "Rôdeur d'encre", "Souffleur", "Carapier", "Veilleur", "Méduse veilleuse"];
 const STEP: f32 = 1.0 / 60.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -83,6 +84,7 @@ pub fn body(k: u8) -> (f64, f64, f32) {
         RODEUR => (0.36, 2.25, 18.0),
         SOUFFLEUR => (0.52, 1.15, 12.0),
         VEILLEUR => (0.30, 1.85, 20.0),
+        MEDUSE => (0.42, 0.9, 4.0),
         _ => (0.70, 1.05, 26.0),
     }
 }
@@ -217,6 +219,7 @@ impl Game {
                     RODEUR => self.think_rodeur(m),
                     SOUFFLEUR => self.think_souffleur(m),
                     CARAPIER => self.think_carapier(m),
+                    MEDUSE => self.think_meduse(m),
                     VEILLEUR => {
                         let w = self.think_veilleur(m);
                         let v = if w == Vec3::ZERO { w } else { self.steer(m, w.normalize(), 2, 99.0) * w.length() };
@@ -243,7 +246,7 @@ impl Game {
             l.retain(|m| {
                 let far = flat(m.p - here).length();
                 let gone = m.dead > if hostile(m.k) { 0.9 } else { 0.75 };
-                !(gone || (!m.tame && far > 100.0) || (hostile(m.k) && far > 62.0) || (m.k == LAMPYRE && far > 48.0) || m.p.y < -8.0)
+                !(gone || (!m.tame && far > 100.0) || (hostile(m.k) && far > 62.0) || (m.k == LAMPYRE && far > 48.0) || (m.k == MEDUSE && far > 72.0) || m.p.y < -8.0)
             });
             l.append(&mut self.mobs);
             self.mobs = l;
@@ -391,6 +394,39 @@ impl Game {
         if t > 0.27 && t < 0.70 && self.rng.f() < 0.004 {
             m.dead = 0.6;
         }
+    }
+    /// Dérive par battements ; la nuit, elle monte vers la surface.
+    fn think_meduse(&mut self, m: &mut Mob) {
+        if !self.wet_at(m.p + DVec3::Y * 0.3) {
+            self.walk_phys(m, Vec3::ZERO, 0.0);
+            m.a += STEP;
+            if m.a > 14.0 { m.dead = 0.01; }
+            return;
+        }
+        if m.st_t > 5.0 + m.seed * 6.0 || m.bump {
+            m.st_t = 0.0;
+            m.side = self.rng.f() * TAU;
+        }
+        m.a = 0.0;
+        m.turn(m.side, 0.012);
+        let nuit = self.ink().1 > 0.2;
+        let but = SEA as f32 - if nuit { 1.4 + m.seed * 4.0 } else { 5.0 + m.seed * 9.0 };
+        let bat = (m.age * 1.9 + m.seed * 20.0).sin().max(0.0).powi(2);
+        let mont = (but - m.p.y as f32).clamp(-1.0, 1.0);
+        let mut v = fwd(m.yaw) * (0.12 + 0.75 * bat) + Vec3::Y * (mont * (0.25 + 0.8 * bat) - 0.12 * (1.0 - bat));
+        if !self.wet_at(m.p + DVec3::Y * 1.5) { v.y = v.y.min(-0.15); }
+        let bas = m.p - DVec3::Y * 1.2;
+        if self.hard(bas.floor().as_ivec3()) { v.y = v.y.max(0.3); }
+        self.fly_phys(m, v, 2.2);
+        m.lift = 0.0;
+        if self.rng.f() < 0.01 { let p = m.p; self.spark(p, Vec3::Y * 0.2, [0.75, 0.85, 1.0], 0.03, 2.0, -0.05, true); }
+    }
+    /// Lueur des méduses proches, pour le halo dans l'eau et sur les fonds.
+    pub fn meduse_lamps(&self, cam: DVec3) -> Vec<Vec4> {
+        let mut l: Vec<Vec4> = self.mobs.iter().filter(|m| m.k == MEDUSE && m.dead == 0.0).map(|m| (m.p + DVec3::Y * 0.5 - cam).as_vec3().extend(6.0)).filter(|v| v.truncate().length() < 40.0).collect();
+        l.sort_by(|a, b| a.truncate().length().total_cmp(&b.truncate().length()));
+        l.truncate(5);
+        l
     }
     fn think_fish(&mut self, m: &mut Mob) {
         if !self.wet_at(m.p + DVec3::Y * 0.2) {
@@ -797,6 +833,7 @@ impl Game {
         if !loot || self.meta.creative { return; }
         let r = self.rng.int(0, 2) as u16;
         let l: Vec<(u16, u16)> = match m.k {
+            MEDUSE => vec![(items::LUEUR, 1)],
             MOUTELLE => vec![(items::VIANDE, 1 + r), (items::FIBRE, 2 + r)],
             ECHASSIER => vec![(items::VIANDE, 1 + r / 2), (items::FIBRE, 1)],
             ARGENTINE => vec![(items::POISSON, 1)],
@@ -876,7 +913,7 @@ impl Game {
     fn top(&self, x: i32, z: i32) -> Option<i32> {
         if !self.world.loaded(x, z) { return None; }
         let h = self.world.gen.surf(x, z).h as i32;
-        (h - 8..h + 16).rev().find(|y| { let s = self.world.get(x, *y, z); s != 0 && (def(s).solid && def(s).kind != Kind::Leaves || id(s) == EAU) })
+        (h - 8..h.max(SEA) + 16).rev().find(|y| { let s = self.world.get(x, *y, z); s != 0 && (def(s).solid && def(s).kind != Kind::Leaves || id(s) == EAU) })
     }
     pub fn count(&self, f: impl Fn(u8) -> bool) -> usize {
         self.mobs.iter().filter(|m| f(m.k) && m.dead == 0.0).count()
@@ -901,6 +938,13 @@ impl Game {
             let at = DVec3::new(x as f64 + 0.5, y as f64 + 1.05, z as f64 + 0.5);
             let roll = self.rng.f();
             if id(s) == EAU {
+                if y == SEA && roll < 0.45 && id(self.world.get(x, y - 7, z)) == EAU && self.count(|k| k == MEDUSE) < if night > 0.2 { 16 } else { 8 } {
+                    for i in 0..2 + (roll * 10.0) as i32 {
+                        let o = DVec3::new((i % 3) as f64 * 2.6 - 2.0, -3.0 - self.rng.f() as f64 * 3.0, (i / 2) as f64 * 2.9 - 2.0);
+                        if self.wet_at(at + o) && self.wet_at(at + o + DVec3::Y) { self.spawn(MEDUSE, at + o); }
+                    }
+                    continue;
+                }
                 if y == SEA && id(self.world.get(x, y - 3, z)) == EAU && self.count(|k| k == ARGENTINE) < 14 {
                     let col = self.rng.f();
                     for i in 0..5 {
@@ -966,7 +1010,7 @@ impl Game {
             let p = m.prev.lerp(m.p, al);
             let rel = (p - cam).as_vec3();
             if rel.length() > 110.0 { continue; }
-            let rig = &rigs[if m.k == VEILLEUR { crate::sculpt::HABITANT + m.var.min(3) as usize } else if m.k == MOUTELLE && m.var > 0 { 7 + m.var as usize } else { m.k as usize }];
+            let rig = &rigs[if m.k == VEILLEUR { crate::sculpt::HABITANT + m.var.min(3) as usize } else if m.k == MEDUSE { crate::sculpt::MEDUSE } else if m.k == MOUTELLE && m.var > 0 { 7 + m.var as usize } else { m.k as usize }];
             let mut w = Mat4::from_translation(rel - Vec3::Y * m.lift) * Mat4::from_rotation_y(m.yaw) * Mat4::from_scale(Vec3::splat(m.size));
             let mut tint = Vec4::ZERO;
             if m.hurt > 0.0 { tint = Vec4::new(1.0, 0.16, 0.12, m.hurt * 0.6); }
@@ -1057,6 +1101,19 @@ fn pose(m: &Mob, clock: f32) -> Vec<(usize, Mat4)> {
     let ease = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
     let mut o = Vec::with_capacity(16);
     match m.k {
+        MEDUSE => {
+            let ph = m.age * 1.9 + m.seed * 20.0;
+            let bat = ph.sin().max(0.0);
+            let (l, h) = (1.0 + 0.12 * (ph + 0.9).sin(), 1.0 - 0.14 * (ph + 0.9).sin());
+            let b = t(0.0, 9.0, 0.0) * rx(-0.35 * bat);
+            o.push((0, b * sc(l, h, l)));
+            o.push((1, b * t(0.0, 1.0, 0.0) * sc(0.8 + 0.2 * bat, 0.8 + 0.2 * bat, 0.8 + 0.2 * bat)));
+            for i in 0..6 {
+                let a = i as f32 * 1.0472;
+                let f = 0.22 * (ph - 0.9 - i as f32 * 0.35).sin();
+                o.push((2, b * ry(a) * t(4.6 * l, -1.5, 0.0) * rz(0.12 + f * 0.6) * rx(f)));
+            }
+        }
         VEILLEUR => {
             let bob = (w * 2.0).cos().abs() * 0.5 * a;
             let b = t(0.0, bob + 0.12 * (c * 1.6).sin(), 0.0) * rx(-0.08 * a);

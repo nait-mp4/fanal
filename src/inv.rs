@@ -378,6 +378,8 @@ pub fn hint(i: u16) -> Option<&'static str> {
     Some(match i {
         items::FANAL => "Porté : compose la pierre de veille.",
         items::GRAND_FANAL => "Porté : éclaire à 16 blocs.",
+        items::BARQUE => "Se pose sur l'eau. Clic droit : embarquer.",
+        x if x == EVENT as u16 => "Souffle de l'air : on respire autour, sous l'eau.",
         items::TRUELLE => "Clic droit : prolonge toute la face. Accroupi : une rangée.",
         x if x == LENTILLE as u16 => "Projette la lumière reçue dans son dos.",
         x if x == VEILLEUSE as u16 => "S'allume seule à la tombée du jour.",

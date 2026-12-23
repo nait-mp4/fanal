@@ -32,6 +32,7 @@ ids! {
     POUSSE_AUBIER=71, POUSSE_CUIVRE=72, POUSSE_PIN=73, POUSSE_SAULE=74, BRAISE=75, COEUR_AUBE=76,
     LIANE=77, MOUSSE=78, MAGMA=79, AMETHE=80, STALACTITE=81, STALAGMITE=82,
     LENTILLE=83, VEILLEUSE=84, RAYON=85,
+    CORAIL_ROSE=86, CORAIL_OR=87, CORAIL_AZUR=88, EVENT=89,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -104,7 +105,7 @@ pub mod tx {
         PORTE_B=63, PORTE_H=64, ECHELLE=65, VOILE=66, OMBRE=67, HERBES=68, FLEUR_A=69, FLEUR_B=70,
         FLEUR_C=71, BUISSON=72, BUISSON_B=73, ROSEAU=74, CHAMPI_P=75, ALGUE=76, CORAIL=77, SEC=78,
         AIG_C=79, AIG_H=80, FOUGERE=81, BRIQUE_ANC=82, CRISTAL=83, LABOUR=84, BLE=85, COEUR=89, SOCLE=90,
-        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, BRAISE=109, AUBE=110, LIANE=111, MOUSSE_H=112, MOUSSE_C=113, MAGMA=114, AMETHE=115, STALAC=116, STALAG=117, LENT_F=118, LENT_ON=119, LENT_DOS=120, LENT_C=121, VEIL_ON=122, VEIL_OFF=123, COUNT=124,
+        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, BRAISE=109, AUBE=110, LIANE=111, MOUSSE_H=112, MOUSSE_C=113, MAGMA=114, AMETHE=115, STALAC=116, STALAG=117, LENT_F=118, LENT_ON=119, LENT_DOS=120, LENT_C=121, VEIL_ON=122, VEIL_OFF=123, CORAIL_R=124, CORAIL_O=125, CORAIL_A=126, EVENT_H=127, EVENT_C=128, COUNT=129,
     }
 }
 
@@ -248,6 +249,10 @@ fn build() -> Vec<Block> {
     set(STALAGMITE, Block { snd: Stone, ..cross("Stalagmite", tx::STALAG) });
     set(LENTILLE, cube("Lentille", all(tx::LENT_C), 1.0, Pick, 0, Glass));
     set(VEILLEUSE, Block { light: [9, 13, 15], ..cube("Veilleuse", all(tx::VEIL_ON), 0.8, Pick, 0, Glass) });
+    for (k, (n, l)) in [("Corail rose", [5, 2, 4]), ("Corail d'or", [5, 4, 1]), ("Corail d'azur", [1, 4, 5])].into_iter().enumerate() {
+        set(CORAIL_ROSE + k as u8, Block { light: l, ..cube(n, all(tx::CORAIL_R + k as u16), 0.7, Pick, 0, Stone) });
+    }
+    set(EVENT, Block { light: [3, 9, 9], ..cube("Évent", col(tx::EVENT_C, tx::EVENT_H), 1.2, Pick, 0, Glass) });
     set(RAYON, Block { name: "Rayon", light: [13, 12, 9], ..air.clone() });
     v
 }

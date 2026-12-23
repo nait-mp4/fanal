@@ -6,7 +6,7 @@ macro_rules! items { ($($n:ident = $v:expr),* $(,)?) => { $(pub const $n: u16 = 
 items! {
     BATON=256, HOUILLE=257, CUIVRE_BRUT=258, L_CUIVRE=259, FER_BRUT=260, L_FER=261, ECLAT=262, FIBRE=263,
     BAIES=264, VIANDE=265, GIGOT=266, ENCRE=267, GRAINES=268, EPI=269, PAIN=270, SOUPE=271, POISSON=272, POISSON_C=273,
-    LUEUR=274, DARD=275, FANAL=280, GRAND_FANAL=281, MANTEAU_F=282, MANTEAU_C=283, MANTEAU_R=284, LANCE=285, TRUELLE=286, OUTILS=300,
+    LUEUR=274, DARD=275, FANAL=280, GRAND_FANAL=281, MANTEAU_F=282, MANTEAU_C=283, MANTEAU_R=284, LANCE=285, TRUELLE=286, BARQUE=287, OUTILS=300,
 }
 pub const TIERS: [&str; 5] = ["en bois", "en pierre", "en cuivre", "en fer", "en luminite"];
 pub fn tool_id(tier: u16, kind: u16) -> u16 {
@@ -28,12 +28,12 @@ pub fn name(i: u16) -> String {
         BATON => "Bâton", HOUILLE => "Houille", CUIVRE_BRUT => "Cuivre brut", L_CUIVRE => "Lingot de cuivre", FER_BRUT => "Fer brut",
         L_FER => "Lingot de fer", ECLAT => "Éclat de luminite", FIBRE => "Fibre", BAIES => "Baies", VIANDE => "Viande crue", GIGOT => "Viande grillée",
         ENCRE => "Goutte d'encre", GRAINES => "Graines", EPI => "Épi d'or", PAIN => "Pain", SOUPE => "Soupe de lampignons", POISSON => "Poisson cru",
-        POISSON_C => "Poisson grillé", LUEUR => "Lueur en bocal", DARD => "Dard de lueur", LANCE => "Lance-lueur", TRUELLE => "Truelle du bâtisseur", FANAL => "Fanal", GRAND_FANAL => "Grand fanal",
+        POISSON_C => "Poisson grillé", LUEUR => "Lueur en bocal", DARD => "Dard de lueur", LANCE => "Lance-lueur", TRUELLE => "Truelle du bâtisseur", BARQUE => "Barque", FANAL => "Fanal", GRAND_FANAL => "Grand fanal",
         MANTEAU_F => "Manteau de fibre", MANTEAU_C => "Manteau clouté de cuivre", MANTEAU_R => "Manteau maillé de fer", _ => "?",
     }.into()
 }
 pub fn max_stack(i: u16) -> u16 {
-    if tool(i).is_some() || (FANAL..=TRUELLE).contains(&i) || i == SOUPE || i == b::COEUR_AUBE as u16 { 1 } else { 64 }
+    if tool(i).is_some() || (FANAL..=BARQUE).contains(&i) || i == SOUPE || i == b::COEUR_AUBE as u16 { 1 } else { 64 }
 }
 pub fn durability(i: u16) -> u16 {
     tool(i).map_or(0, |t| [60, 140, 260, 520, 1400][t.1 as usize - 1])
@@ -200,6 +200,8 @@ pub fn recipes() -> &'static [Recipe] {
         r(GRAND_FANAL, 1, true, 2, &[(I(FANAL), 1), (I(ECLAT), 4), (I(L_FER), 2)]);
         r(b::LANTERNE as u16, 2, true, 2, &[(I(L_CUIVRE), 1), (I(b::VERRE as u16), 1), (I(b::TORCHE as u16), 1)]);
         r(TRUELLE, 1, true, 0, &[(I(L_CUIVRE), 2), (BATON_I, 1)]);
+        r(BARQUE, 1, true, 0, &[(Bois, 10), (BATON_I, 4), (I(b::TORCHE as u16), 1)]);
+        r(b::EVENT as u16, 1, true, 3, &[(I(L_CUIVRE), 3), (I(b::VERRE as u16), 2), (I(ECLAT), 1)]);
         r(b::LENTILLE as u16, 2, true, 2, &[(I(L_CUIVRE), 2), (I(b::VERRE as u16), 3)]);
         r(b::VEILLEUSE as u16, 1, true, 2, &[(I(b::LANTERNE as u16), 1), (I(ENCRE), 1)]);
         r(LANCE, 1, true, 0, &[(I(L_CUIVRE), 3), (I(ECLAT), 1), (I(FIBRE), 4), (BATON_I, 2)]);
@@ -324,6 +326,7 @@ fn art(i: u16) -> Option<(&'static str, Vec<(char, u32)>)> {
         LUEUR => ("................|.....oooooo.....|.....obbbbo.....|......oooo......|.....oggggo.....|....oggggggo....|...oggghhgggo...|...ogghwwhggo...|...ogghwwhggo...|...oggghhgggo...|...oggggggggo...|...oggggggggo...|....oooooooo....|................|................|................", &[('b', 0xb58752), ('g', 0x9adfd0), ('h', 0xfff0a0), ('w', 0xffffff)]),
         DARD => ("................|............www.|...........wyyw.|..........wyyyw.|..........wyyw..|.........obww...|........obBo....|.......obBo.....|......obBo......|.....obBo.......|....obBo........|..rrbBo.........|..rRBo..........|.rRrr...........|.rr.............|................", &[('w', 0xfff6d0), ('y', 0xffc65a), ('b', 0xb58752), ('B', 0x7d5838), ('r', 0x63d2c0), ('R', 0x2f8f8c)]),
         LANCE => ("................|...oo...........|..oggo..........|..oGggo.....ww..|...oGggo...wyyw.|....oGggoobwyyw.|.....oGggbbbww..|......obbBbbo...|......obBobggo..|.....obBo.oGggo.|....obBo...oGggo|...obBo.....oGgo|..obBo.......ooo|.obBo...........|.obo............|..o.............", &[('g', 0xffc08a), ('G', 0xb8663a), ('b', 0xb58752), ('B', 0x6d4c30), ('w', 0xfff6d0), ('y', 0xffc65a)]),
+        BARQUE => ("................|..oo............|.oyyo...........|.oyyo.........o.|..oo.........obo|..obo.......obbo|..obbo....oobbo.|.otttoooootttto.|.ottttttttttttoo|..obBbbBbbBbbBo.|..oBbbBbbBbbBoo.|...obbBbbBbboo..|....oooooooo....|................|................|................", &[('b', 0x9a7046), ('B', 0x6d4c30), ('t', 0x4aa79a), ('y', 0xffd27a)]),
         TRUELLE => ("................|............ooo.|...........ohhmo|..........ohhhmo|.........ohhhhmo|........ohhhhhmo|.......ohhhhhmdo|......ohhhhhmdo.|.....ohhmmmmdo..|......oooomdo...|.......obooo....|......obBo......|....oobBo.......|...obBoo........|..obBBo.........|...ooo..........", &[('h', 0xffc08a), ('m', 0xe08a4c), ('d', 0xa85a2c), ('b', 0xb58752), ('B', 0x6d4c30)]),
         FANAL | GRAND_FANAL => ("......oooo......|.....ob..bo.....|.....ob..bo.....|....obbbbbbo....|...obbbbbbBBo...|...oooooooooo...|...obhhhhhhBo...|...obhwwwwhBo...|...obhwwwwhBo...|...obhwwwwhBo...|...obhhwwhhBo...|...obhhhhhhBo...|...oooooooooo...|..obbbbbbbBBBo..|..oooooooooooo..|................", if i == FANAL { &[('b', 0xe0b566), ('B', 0x9a6d36), ('h', 0xffb84a), ('w', 0xfff3c9)] } else { &[('b', 0xd6e2ea), ('B', 0x8b98a6), ('h', 0xffd76a), ('w', 0xffffff)] }),
         MANTEAU_F | MANTEAU_C | MANTEAU_R => ("................|....ooo..ooo....|..oohhhoohhmoo..|.ohhhmmhhmmmmdo.|.ohhhmmmmmmmmdo.|.ohmohmsmmmmomo.|.ohoohmmmsmmoodo|.oo.ohmsmmmmo.oo|....ohmmmsmdo...|....ohmsmmmdo...|....ohmmmsmdo...|....ohmsmmmdo...|...ohhmmmsmddo..|...ohhmmmmmddo..|...oooooooooo...|................", match i {
@@ -350,7 +353,8 @@ pub fn pixel(i: u16) -> Option<impl Fn(i32, i32) -> Option<[u8; 3]>> {
 pub fn all() -> Vec<u16> {
     let mut v: Vec<u16> = (1..=b::VEILLEUSE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER, b::BRAISE].contains(&(*i as u8))).collect();
     v.extend(BATON..=DARD);
-    v.extend(FANAL..=TRUELLE);
+    v.extend(FANAL..=BARQUE);
+    v.extend(b::CORAIL_ROSE as u16..=b::EVENT as u16);
     v.extend(OUTILS..OUTILS + 20);
     v
 }

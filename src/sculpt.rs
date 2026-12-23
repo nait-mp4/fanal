@@ -91,7 +91,7 @@ fn sculpt(lo: [i32; 3], hi: [i32; 3], scale: f32, seed: u32, f: F) -> Part {
 /// Tous les modèles, dans l'ordre de `mobs::Kind` (les variantes suivent leur espèce).
 pub fn all() -> Vec<Vec<Part>> {
     vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare(), gardien(0x2b3a66, 0x3f5488, 0xc4472f, 0xe0653c), leviathan(),
-        gardien(0xa8854a, 0xd6b878, 0x9c3a34, 0xc85a44), gardien(0x5a2f28, 0x8a4c38, 0x2c2f3c, 0x454a5c), gardien(0x1f5a58, 0x38867c, 0xe0a840, 0xf4cc78), gardien(0x4a3464, 0x70528e, 0xd8cfb8, 0xf4ecd8)]
+        gardien(0xa8854a, 0xd6b878, 0x9c3a34, 0xc85a44), gardien(0x5a2f28, 0x8a4c38, 0x2c2f3c, 0x454a5c), gardien(0x1f5a58, 0x38867c, 0xe0a840, 0xf4cc78), gardien(0x4a3464, 0x70528e, 0xd8cfb8, 0xf4ecd8), meduse(), barque()]
 }
 
 pub const PHARE: usize = 10;
@@ -99,6 +99,8 @@ pub const GARDIEN: usize = 11;
 pub const LEVIATHAN: usize = 12;
 /// Quatre métiers, même coupe que le joueur.
 pub const HABITANT: usize = 13;
+pub const MEDUSE: usize = 17;
+pub const BARQUE: usize = 18;
 /// Le joueur vu du dehors : veilleur encapuchonné. Parties : buste, tête, bras, jambe, fanal.
 fn gardien(ca: u32, cb: u32, sa: u32, sb: u32) -> Vec<Part> {
     let coat = |h: f32| mixc(ca, cb, h);
@@ -518,4 +520,58 @@ fn carapier() -> Vec<Part> {
     let leg = sculpt([-1, -6, -2], [9, 4, 2], 1.0, 83, &|p, h| (cap(p, Vec3::ZERO, vec3(5.0, 2.0, 0.0), 1.3, 1.1).min(cap(p, vec3(5.0, 2.0, 0.0), vec3(7.6, -5.4, 0.0), 1.1, 0.6)) < 0.0).then(|| Px(mixc(0x3a344e, 0x6a5a50, h), 0, false)));
     let belly = sculpt([-9, 1, -10], [9, 5, 12], 1.0, 84, &|p, h| (ell(p, vec3(0.0, 4.0, 1.0), vec3(8.4, 2.8, 10.4)) < 0.0).then(|| Px(mixc(0xe09a7a, 0xc0705a, h + ((p.z as i32) % 3 == 0) as u8 as f32 * 0.4), 0, false)));
     vec![shell, head, leg, belly]
+}
+
+/// Barque vers −Z. Parties : coque, lampe de proue, rame (axe +X, tolet à l'origine).
+fn barque() -> Vec<Part> {
+    let hull = sculpt([-13, 0, -25], [13, 24, 25], 1.0, 311, &|p, h| {
+        let t = (p.z.abs() / 23.0).min(1.0);
+        let (bas, haut) = (0.6 + 7.0 * t.powi(4), 9.0 + 5.0 * t.powi(3));
+        let wood = |k: f32| mixc(mixc(0x6b4630, 0x8d6444, h), 0xb58752, k);
+        // étrave recourbée qui porte la lampe
+        let col = cap(p, vec3(0.0, 11.0, -22.0), vec3(0.0, 20.0, -24.0), 1.3, 1.0).min(cap(p, vec3(0.0, 20.0, -24.0), vec3(0.0, 21.5, -20.5), 1.0, 0.8));
+        if col < 0.0 { return px(if p.y > 18.5 { 0xc99a48 } else { wood(0.2) }); }
+        if p.z.abs() > 23.0 || p.y < bas || p.y > haut { return None; }
+        let w = 10.8 * (1.0 - t.powf(2.8)).max(0.0).powf(0.62) + 0.6;
+        let k = ((p.y - bas) / (haut - bas)).clamp(0.0, 1.0);
+        let hw = w * (0.62 + 0.38 * k.sqrt());
+        if p.x.abs() > hw { return None; }
+        let dedans = p.x.abs() < hw - 1.7 && p.y > bas + 2.0;
+        if dedans {
+            // bancs
+            let banc = (p.z - 6.0).abs() < 2.1 || (p.z + 9.0).abs() < 1.6;
+            return if banc && p.y > 5.0 && p.y < 6.6 { px(mixc(0xa57a4c, 0xc49a66, h)) } else { None };
+        }
+        if p.y > haut - 1.5 { return px(mixc(0x2f7f78, 0x4aa79a, h)); }
+        if (p.x.abs() - 9.0).abs() < 1.6 && (p.z - 1.0).abs() < 1.1 && p.y > haut - 2.4 { return px(0xc99a48); }
+        px(if (p.y as i32) % 3 == 0 { 0x573723 } else { wood(if p.y < bas + 2.0 { 0.25 } else { 0.0 }) })
+    });
+    let lamp = sculpt([-3, -8, -3], [3, 1, 3], 1.0, 312, &|p, _| {
+        let r = p.x.abs().max(p.z.abs());
+        if p.y > -2.0 { return (r < 1.0).then_some(Px(0xb98a3e, 0, false)); }
+        if p.y > -3.0 { return if r < 2.6 { px(0xc99a48) } else { None }; }
+        if p.y < -7.0 { return if r < 2.2 { px(0xc99a48) } else { None }; }
+        if r > 2.2 { return None; }
+        if p.x.abs() > 1.2 && p.z.abs() > 1.2 { px(0xb98a3e) } else { lum(0xffcf74, 255) }
+    });
+    let rame = sculpt([-8, -2, -3], [24, 2, 3], 1.0, 313, &|p, h| {
+        if p.x < 15.0 { return (p.y.abs() < 1.0 && p.z.abs() < 1.0).then(|| Px(mixc(0xa57a4c, 0xc49a66, h), 0, false)); }
+        (p.y.abs() < 1.0 && p.z.abs() < 1.0 + (p.x - 14.0).min(2.0) - (p.x - 22.0).max(0.0)).then(|| Px(if p.x > 21.0 { 0x3f978c } else { mixc(0xa57a4c, 0xc49a66, h) }, 0, false))
+    });
+    vec![hull, lamp, rame]
+}
+/// Méduse veilleuse. Parties : ombrelle, cœur, filament.
+fn meduse() -> Vec<Part> {
+    let bell = sculpt([-9, -3, -9], [9, 9, 9], 1.0, 321, &|p, h| {
+        let d = ell(p, vec3(0.0, -1.0, 0.0), vec3(8.0, 8.6, 8.0));
+        if d > 0.0 || d < -1.5 { return None; }
+        let a = p.x.atan2(p.z);
+        if p.y < -1.4 && (a * 6.0).sin() < -0.1 { return None; }
+        if p.y < 0.0 { return lum(mixc(0xff9fd0, 0xffd0e8, h), 170); }
+        if (a * 4.0).cos() > 0.82 && p.y < 7.0 { return lum(0xa8f4ff, 200); }
+        Some(Px(mixc(0x5b6fd8, 0x9fb4ff, h * 0.5 + p.y * 0.05), 120, true))
+    });
+    let coeur = sculpt([-4, -4, -4], [4, 4, 4], 1.0, 322, &|p, h| if ell(p, Vec3::ZERO, vec3(3.4, 3.0, 3.4)) < 0.0 { lum(mixc(0xffc6e4, 0xfff0d8, h), 255) } else { None });
+    let fil = sculpt([-1, -15, -1], [1, 0, 1], 1.0, 323, &|p, h| if p.y < -9.0 && (p.x > 0.0) == (p.z > 0.0) { None } else { lum(mixc(0xff9fd0, 0x7f8cff, -p.y / 15.0 + h * 0.1), (170.0 + p.y * 7.0) as u8) });
+    vec![bell, coeur, fil]
 }

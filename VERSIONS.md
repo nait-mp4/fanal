@@ -168,3 +168,16 @@ git worktree add ..\fanal-v0.11.0 v0.11.0; & ..\fanal-v0.11.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.12.0 v0.12.0; & ..\fanal-v0.12.0\Fanal.exe
 ```
+
+## v0.13.0 — La mer
+
+- **Heure** : 15:56 · **écoulé** : 2 h 22
+- **Visible** : une **barque** à rames avec sa lampe de proue, qui file, vire, tangue et cogne. Sous l'eau, des **récifs** de corail lumineux en trois teintes, des **temples noyés** avec trésor, des **évents** qui rendent le souffle (et permettent de bâtir au fond), des bancs de **méduses veilleuses** qui montent briller en surface la nuit. Vagues redessinées : plus de carreaux visibles. Neige au soleil moins brûlée. Dix-huitième étape du carnet.
+- **Captures en plus** : `captures/v0.13.0-barque.png`, `captures/v0.13.0-meduses.png`, `captures/v0.13.0-recif.png`, `captures/v0.13.0-temple-nuit.png`.
+- **Tests** : `--test mer` 12/12 (mise à l'eau, rame, virage, choc, descente, souffle, coffre, méduses, reprise) et les treize scénarios précédents sans échec.
+- **Défauts connus** : dans un monde plus ancien, seules les colonnes modifiées par le joueur gardent leur ancien fond marin ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.13.0 v0.13.0; & ..\fanal-v0.13.0\Fanal.exe
+```

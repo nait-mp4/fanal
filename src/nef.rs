@@ -204,6 +204,12 @@ impl Game {
         let l = b * t(-5.4, 22.5, 0.0) * rx(if helm { 1.1 } else if self.lit && !self.equipped[1].empty() { 0.95 + 0.04 * (c * 2.0).sin() } else { -sw });
         put(2, l);
         if self.lit && !self.equipped[1].empty() { put(4, l * t(0.0, -9.5, -0.5) * rx(-0.95 + 0.08 * (c * 3.1).sin() + 0.2 * sw)); }
+        if self.bord.is_some() {
+            // assis, les mains aux rames
+            put(3, b * t(2.1, 10.0, 0.0) * rx(1.45));
+            put(3, b * t(-2.1, 10.0, 0.0) * rx(1.45));
+            return;
+        }
         let ls = w.sin() * 0.75 * a;
         put(3, root * t(2.1, hip, 0.0) * rx(ls));
         put(3, root * t(-2.1, hip, 0.0) * rx(-ls));

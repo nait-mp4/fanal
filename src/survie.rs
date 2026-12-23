@@ -288,6 +288,7 @@ impl Game {
     }
     pub fn respawn(&mut self) {
         self.pl = crate::player::Player::new(DVec3::from(self.meta.spawn));
+        self.bord = None;
         self.hp = 20.0;
         self.food = 20.0;
         self.air = 12.0;
@@ -366,7 +367,11 @@ impl Game {
             self.regen = 0.0;
             self.hurt(1.0, None, "La faim a eu le dernier mot.");
         }
-        if self.pl.eye_water {
+        let souffle = self.pl.eye_water && {
+            let c = self.pl.eye(1.0).floor().as_ivec3();
+            (-3..=3).any(|z| (-4..=2).any(|y| (-3..=3).any(|x| id(self.world.get(c.x + x, c.y + y, c.z + z)) == EVENT)))
+        };
+        if self.pl.eye_water && !souffle {
             self.air -= dt;
             if self.air < -1.0 {
                 self.air = 0.0;

@@ -184,6 +184,14 @@ pub fn run(args: &[String]) -> i32 {
             g.pl.prev = g.pl.pos;
         }
         g.pl.fly = !o.has("--survie");
+        if let Some(n) = o.nums("--temple") {
+            let mut l = crate::ruins::temples(&g.world.gen, 0, 0, 6);
+            l.sort_by_key(|c| c[0].abs() + c[2].abs());
+            println!("temples : {:?}", &l[..l.len().min(6)]);
+            let c = l[(n[0] as usize).min(l.len() - 1)];
+            g.pl.pos = DVec3::new(c[0] as f64 + 0.5 + n.get(1).copied().unwrap_or(0.0), c[1] as f64 + n.get(3).copied().unwrap_or(5.0), c[2] as f64 + 0.5 + n.get(2).copied().unwrap_or(14.0));
+            g.pl.prev = g.pl.pos;
+        }
         if let Some(l) = o.nums("--regard") {
             g.pl.yaw = (l[0] as f32).to_radians();
             g.pl.pitch = (l[1] as f32).to_radians();
@@ -225,6 +233,13 @@ pub fn run(args: &[String]) -> i32 {
                         }
                     }
                 }
+            }
+            // barque à flot sous le joueur
+            if o.has("--barque") {
+                let p = DVec3::new(g.pl.pos.x, crate::gen::SEA as f64 + 0.9, g.pl.pos.z);
+                g.barques.push(crate::barque::Barque::new(p, g.pl.yaw));
+                g.bord = Some(g.barques.len() - 1);
+                g.pl.fly = false;
             }
             // rallume les lampadaires du hameau voisin
             if o.has("--allumer") {

@@ -2,7 +2,7 @@
 use crate::blocks::*;
 use crate::gen::{Gen, Painter, CS, SEA};
 use crate::items::{self as it, Stack};
-use crate::noise::{hash3, Rng};
+use crate::noise::{n3, hash3, Rng};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -128,6 +128,7 @@ pub enum Lieu {
     Autel,
     Hameau,
     Epave,
+    Temple,
 }
 const HM: i32 = 330;
 const EP: i32 = 400;
@@ -193,6 +194,7 @@ pub fn lieux(g: &Gen, x: i32, z: i32) -> Vec<([i32; 3], Lieu)> {
     cells(V, Lieu::Caveau, &|a, b| caveau_of(g, a, b));
     cells(96, Lieu::Autel, &|a, b| autel_of(g, a, b));
     cells(HM, Lieu::Hameau, &|a, b| hameau_of(g, a, b));
+    cells(TP, Lieu::Temple, &|a, b| temple_of(g, a, b));
     cells(EP, Lieu::Epave, &|a, b| epave_of(g, a, b));
     if let Some(c) = epave_first(g) { if (c[0] - x).abs() < 40 && (c[2] - z).abs() < 40 { v.push((c, Lieu::Epave)); } }
     v
@@ -372,6 +374,14 @@ pub fn place(g: &Gen, cx: i32, cz: i32, b: &mut [u16]) {
         for x in (mx - 30).div_euclid(EP)..=(mx + 30).div_euclid(EP) { ep.extend(epave_of(g, x, z)); }
     }
     for c in ep { if (c[0] - mx).abs() < 28 && (c[2] - mz).abs() < 28 { epave(g, &mut p, c); } }
+    for z in (mz - 32).div_euclid(TP)..=(mz + 32).div_euclid(TP) {
+        for x in (mx - 32).div_euclid(TP)..=(mx + 32).div_euclid(TP) {
+            if let Some(c) = temple_of(g, x, z) { if (c[0] - mx).abs() < 30 && (c[2] - mz).abs() < 30 { temple(g, &mut p, c); } }
+        }
+    }
+    for z in (mz - 30).div_euclid(RC)..=(mz + 30).div_euclid(RC) {
+        for x in (mx - 30).div_euclid(RC)..=(mx + 30).div_euclid(RC) { recif(g, &mut p, x, z); }
+    }
     for z in (mz - 28).div_euclid(96)..=(mz + 28).div_euclid(96) {
         for x in (mx - 28).div_euclid(96)..=(mx + 28).div_euclid(96) {
             if let Some(c) = autel_of(g, x, z) { autel(&mut p, c); }
@@ -541,6 +551,98 @@ fn autel(p: &mut Painter, c: [i32; 3]) {
     p.set_state(x0, y0 + 1, z0, state(COFFRE, 0 << 4 | 6));
 }
 
+const TP: i32 = 260;
+const RC: i32 = 40;
+/// Fond marin assez profond et plat pour porter un temple.
+fn temple_of(g: &Gen, cx: i32, cz: i32) -> Site {
+    cached((g.seed, 7, cx, cz), || {
+        if hash3(g.seed ^ 0x7E3, cx, 5, cz) % 100 > 84 { return None; }
+        for i in 0..14 {
+            let h = hash3(g.seed ^ 0x7E4, cx, i, cz);
+            let (x, z) = (cx * TP + 16 + (h & 0xFFFF) as i32 % (TP - 32), cz * TP + 16 + (h >> 16) as i32 % (TP - 32));
+            let c = g.surf(x, z);
+            if c.biome != crate::gen::Biome::Ocean || c.h > SEA as f32 - 11.0 || c.h < SEA as f32 - 30.0 { continue; }
+            let l: Vec<f32> = (0..8).map(|i| { let t = i as f32 * 0.785; g.surf(x + (t.cos() * 8.0) as i32, z + (t.sin() * 8.0) as i32).h }).collect();
+            let (a, b) = l.iter().fold((c.h, c.h), |q, v| (q.0.min(*v), q.1.max(*v)));
+            if b - a < 6.0 { return Some([x, c.h.round() as i32, z]); }
+        }
+        None
+    })
+}
+pub fn temples(g: &Gen, x: i32, z: i32, r: i32) -> Vec<[i32; 3]> {
+    let (cx, cz) = (x.div_euclid(TP), z.div_euclid(TP));
+    (-r..=r).flat_map(|j| (-r..=r).map(move |i| (i, j))).filter_map(|(i, j)| temple_of(g, cx + i, cz + j)).collect()
+}
+/// Rotonde engloutie : colonnes brisées, évents, coffre sur son autel.
+fn temple(g: &Gen, p: &mut Painter, c: [i32; 3]) {
+    let [x0, y0, z0] = c;
+    let salt = hash3(g.seed ^ 0x7E5, x0, y0, z0);
+    for dz in -9..=9i32 {
+        for dx in -9..=9i32 {
+            let (x, z) = (x0 + dx, z0 + dz);
+            let d = ((dx * dx + dz * dz) as f32).sqrt();
+            if d > 9.3 { continue; }
+            for y in y0 + 1..=(y0 + 11).min(SEA) { p.set(x, y, z, EAU); }
+            for y in y0 - 7..=y0 { p.set(x, y, z, if d > 7.8 && y == y0 && hash3(salt, x, y, z) % 3 == 0 { SABLE } else { old(salt, x, y, z) }); }
+            if d < 3.4 { p.set(x, y0 + 1, z, if d > 2.4 { GRAVEE } else { BRIQUE_ANC }); }
+            // anneau supérieur, en partie tombé
+            if (d - 7.0).abs() < 0.8 && y0 + 8 < SEA - 1 && n3(salt, x as f32 / 5.0, 0.0, z as f32 / 5.0) > -0.12 { p.set(x, y0 + 7, z, old(salt, x, 7, z)); }
+        }
+    }
+    for i in 0..10 {
+        let a = i as f32 * 0.6283;
+        let (x, z) = (x0 + (a.cos() * 7.0).round() as i32, z0 + (a.sin() * 7.0).round() as i32);
+        let h = if hash3(salt, i, 1, 0) % 100 < 62 { 6 } else { 1 + (hash3(salt, i, 2, 0) % 4) as i32 };
+        for k in 1..=h { p.set(x, y0 + k, z, if k == 1 || k == 6 { GRAVEE } else { BRIQUE_ANC }); }
+        if h < 6 && hash3(salt, i, 3, 0) % 2 == 0 { p.set(x, y0 + h + 1, z, CORAIL_ROSE + (hash3(salt, i, 4, 0) % 3) as u8); }
+    }
+    for (dx, dz) in [(3, 0), (-3, 0)] { p.set(x0 + dx, y0 + 1, z0 + dz, EVENT); }
+    for (dx, dz) in [(2, 2), (-2, 2), (2, -2), (-2, -2)] { p.set(x0 + dx, y0 + 1, z0 + dz, BLOC_LUMINITE); }
+    p.set(x0, y0 + 2, z0, GRAVEE);
+    p.set_state(x0, y0 + 3, z0, state(COFFRE, 8));
+}
+/// Récif : coupoles, tables et branches de corail sur les hauts-fonds.
+fn recif(g: &Gen, p: &mut Painter, cx: i32, cz: i32) {
+    let s0 = hash3(g.seed ^ 0xC0A, cx, 3, cz);
+    if n3(g.seed ^ 0xC0B, cx as f32 / 3.1, 0.5, cz as f32 / 3.1) < -0.02 { return; }
+    let teinte = (s0 >> 8) % 3;
+    for i in 0..13 {
+        let h = hash3(s0, i, 1, 7);
+        let (x, z) = (cx * RC + (h & 0xFF) as i32 % RC, cz * RC + (h >> 8 & 0xFF) as i32 % RC);
+        if (x - p.ox - 16).abs() > 22 || (z - p.oz - 16).abs() > 22 { continue; }
+        let y = g.surf(x, z).h.round() as i32;
+        let prof = SEA - y;
+        if !(4..=22).contains(&prof) { continue; }
+        let m = CORAIL_ROSE + ((teinte + (h >> 16) % 5 / 3 + (h >> 20) % 7 / 6) % 3) as u8;
+        let mut eau = |x: i32, y: i32, z: i32, m: u8| if y < SEA - 1 && matches!(id(p.get(x, y, z)), EAU | ALGUE | CORAIL) { p.set(x, y, z, m) };
+        match h >> 24 & 3 {
+            0 => {
+                let r = 1.6 + (h >> 26 & 7) as f32 * 0.22;
+                for dy in 0..=2 { for dz in -3..=3i32 { for dx in -3..=3i32 {
+                    if ((dx * dx + dz * dz) as f32 + (dy as f32 * 1.25).powi(2)).sqrt() < r { eau(x + dx, y + 1 + dy, z + dz, m); }
+                } } }
+            }
+            1 | 2 => {
+                let t = (2 + (h >> 26 & 3) as i32).min(prof - 3);
+                for k in 1..=t { eau(x, y + k, z, m); }
+                for dz in -3..=3i32 { for dx in -3..=3i32 {
+                    let d = ((dx * dx + dz * dz) as f32).sqrt();
+                    if d < 2.1 + (h >> 28 & 1) as f32 { eau(x + dx, y + t + 1, z + dz, m); }
+                    if d < 2.0 && hash3(h, dx, 9, dz) % 5 == 0 { eau(x + dx, y + t + 2, z + dz, CORAIL); }
+                } }
+            }
+            _ => for j in 0..5u32 {
+                let (mut bx, mut bz) = (x, z);
+                for k in 1..=(3 + (hash3(h, j as i32, 0, 0) % 4) as i32).min(prof - 2) {
+                    eau(bx, y + k, bz, m);
+                    let q = hash3(h, j as i32, k, 1);
+                    if q % 5 < 3 { if q >> 8 & 1 == 0 { bx += if q >> 9 & 1 == 0 { 1 } else { -1 } } else { bz += if q >> 9 & 1 == 0 { 1 } else { -1 } } eau(bx, y + k, bz, m); }
+                }
+            },
+        }
+    }
+}
+
 /// Contenu d'un coffre ancien ; `kind` vient des bits bas de son état.
 pub fn loot(seed: u32, p: [i32; 3], kind: u8) -> Vec<Stack> {
     let mut r = Rng::new(hash3(seed ^ 0x100F, p[0], p[1], p[2]) as u64 + 1);
@@ -578,6 +680,13 @@ pub fn loot(seed: u32, p: [i32; 3], kind: u8) -> Vec<Stack> {
             add(COEUR as u16, 1);
             add(it::ECLAT, r.int(3, 7));
             add([it::MANTEAU_R, it::tool_id(3, 3), it::tool_id(3, 0), it::GRAND_FANAL][r.int(0, 3) as usize], 1);
+        }
+        8 => {
+            add(it::ECLAT, r.int(4, 9));
+            add(LENTILLE as u16, r.int(1, 4));
+            add(EVENT as u16, r.int(1, 3));
+            add([it::tool_id(4, 2), it::tool_id(3, 1), it::MANTEAU_R, it::GRAND_FANAL, COEUR as u16][r.int(0, 4) as usize], 1);
+            add(it::LUEUR, r.int(1, 5));
         }
         7 => {
             add(it::PAIN, r.int(0, 3));

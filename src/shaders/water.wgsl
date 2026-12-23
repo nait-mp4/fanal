@@ -25,15 +25,17 @@ fn lin_pos(uv: vec2f, z: f32) -> vec3f {
   let p = g.ivp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, z, 1.0);
   return p.xyz / p.w;
 }
-fn waves(p: vec2f, t: f32) -> vec2f {
+/// Pente de la surface : houle croisée dont le lit est tordu par un bruit lent, sans grille apparente.
+fn waves(p: vec2f, t: f32, dist: f32) -> vec2f {
+  let q = p + 2.6 * vec2f(vnoise(p * 0.11 + t * 0.03), vnoise(p * 0.11 + 37.0 - t * 0.03)) + 0.7 * vec2f(vnoise(p * 0.47 - t * 0.09), vnoise(p * 0.47 + 71.0 + t * 0.08));
   var s = vec2f(0.0);
-  let e = 0.35;
-  for (var i = 0; i < 3; i++) {
-    let f = array<f32, 3>(0.55, 1.35, 3.1)[i];
-    let a = array<f32, 3>(0.55, 0.32, 0.16)[i];
-    let o = vec2f(t * 0.55, t * 0.4) * (1.0 + f32(i) * 0.6) * select(1.0, -1.0, i == 1);
-    let n = vnoise(p * f + o);
-    s += a * vec2f(vnoise((p + vec2f(e, 0.0)) * f + o) - n, vnoise((p + vec2f(0.0, e)) * f + o) - n) / e;
+  var f = 0.42; var a = 0.7;
+  for (var i = 0; i < 9; i++) {
+    a += 2.399;
+    let d = vec2f(cos(a), sin(a));
+    let far = 1.0 - smoothstep(26.0 / f, 90.0 / f, dist);
+    if (far > 0.0) { s += d * cos(dot(d, q) * f - t * sqrt(f) * 1.7) * 0.30 * far * (0.75 + 0.5 * sin(dot(d.yx, p) * f * 0.23 + a)); }
+    f *= 1.46;
   }
   return s;
 }
@@ -59,10 +61,10 @@ fn waves(p: vec2f, t: f32) -> vec2f {
   var n = gn;
   let dist = length(i.rel);
   if (gn.y > 0.5) {
-    let w = waves(wp.xz, g.cam_f.w) * mix(0.30, 0.10, smoothstep(10.0, 160.0, dist));
+    let w = waves(wp.xz, g.cam_f.w, dist) * mix(0.17, 0.09, smoothstep(10.0, 160.0, dist));
     n = normalize(vec3f(-w.x, 1.0, -w.y));
   } else {
-    let w = waves(vec2f(wp.x + wp.z, wp.y + g.cam_f.w * 2.2), g.cam_f.w) * 0.3;
+    let w = waves(vec2f(wp.x + wp.z, wp.y + g.cam_f.w * 2.2), g.cam_f.w, dist) * 0.2;
     n = normalize(gn + vec3f(w.x, 0.0, w.x));
   }
   let under = g.misc.z > 0.5;

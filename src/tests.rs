@@ -29,6 +29,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "batir" => batir(b),
         "rayon" => rayon(b),
         "hameau" => hameau(b),
+        "mer" => mer(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
         _ => {
             println!("scénario inconnu");
@@ -824,6 +825,113 @@ fn levi(b: &mut Bot) {
     b.check("posé, il protège 48 blocs, et cela survit au rechargement", !before && w1 && !w2 && kept && id(s) == COEUR_AUBE);
 }
 /// Lentilles et veilleuses : la lumière canalisée.
+fn mer(b: &mut Bot) {
+    use crate::gen::SEA;
+    let g = Game::create("Essai mer", "fanal", false, 6);
+    let l = {
+        let mut l = crate::ruins::temples(&g.world.gen, 0, 0, 6);
+        l.sort_by_key(|c| c[0].abs() + c[2].abs());
+        l
+    };
+    b.check(&format!("{} temples noyés dans un rayon de 1 700 blocs", l.len()), l.len() >= 3);
+    let c = l[0];
+    let mut g = g;
+    g.meta.tips = 6;
+    g.pl.pos = DVec3::new(c[0] as f64 + 0.5, SEA as f64 + 1.0, c[2] as f64 + 12.5);
+    g.pl.prev = g.pl.pos;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    b.g().freeze_time = true;
+    b.g().time = env_time(1, 12.0);
+    // mise à l'eau à la nage, puis embarquement
+    b.g().inv[0] = Stack::new(crate::items::BARQUE, 1);
+    b.g().sel = 0;
+    b.hold(&[K::Space], 2.0);
+    b.g().pl.yaw = 0.0;
+    b.g().pl.pitch = -0.55;
+    b.hold(&[K::Space], 0.1);
+    b.mouse(false, 0.02);
+    b.hold(&[K::Space], 0.5);
+    let n = b.g().barques.len();
+    let reste = b.g().inv[0].n;
+    b.check(&format!("la barque se pose sur l'eau depuis l'eau ({n}, reste {reste})"), n == 1 && reste == 0);
+    if n == 0 { return; }
+    let p = b.g().barques[0].p;
+    b.look_at(p + DVec3::Y * 0.3);
+    b.hold(&[K::Space], 0.05);
+    b.mouse(false, 0.02);
+    b.hold(&[], 1.0);
+    let (bord, y, eau) = { let g = b.g(); (g.bord, g.barques[0].p.y, g.pl.water) };
+    b.check(&format!("un clic embarque, la coque flotte à {y:.2}"), bord == Some(0) && (y - (SEA as f64 + 0.875)).abs() < 0.12 && !eau);
+    // ramer, virer
+    let (p0, y0) = { let b = &b.g().barques[0]; (b.p, b.yaw) };
+    b.hold(&[K::KeyW, K::ControlLeft], 5.0);
+    let (p1, v) = { let b = &b.g().barques[0]; (b.p, b.v.length()) };
+    b.hold(&[K::KeyW, K::KeyD], 2.0);
+    let y1 = b.g().barques[0].yaw;
+    b.check(&format!("cinq secondes de rame : {:.1} blocs, {v:.1} blocs/s, virage de {:.0}°", (p1 - p0).length(), (y1 - y0).to_degrees()), (p1 - p0).length() > 18.0 && v > 6.7 && v < 9.5 && y1 < y0 - 0.5);
+    let e = (b.g().pl.pos - b.g().barques[0].siege()).length();
+    b.check(&format!("le rameur reste assis (écart {e:.3})"), e < 0.02);
+    // la lampe de proue éclaire et compose la pierre de veille
+    let gl = b.g().glow();
+    b.check(&format!("sans fanal, la proue éclaire à {:.0} blocs", gl.r), gl.r == 11.0);
+    // descente
+    b.hold(&[K::ShiftLeft], 0.1);
+    b.hold(&[], 0.2);
+    let hors = b.g().bord.is_none();
+    b.check("Maj fait descendre", hors);
+    // contre un mur : pas de traversée
+    let q = { let b = &mut b.g().barques[0]; b.v = Default::default(); b.yaw = 0.0; b.prev_yaw = 0.0; b.p.floor().as_ivec3() };
+    for x in -4..=4 { for y in -1..=2 { b.g().world.set(q.x + x, SEA + y, q.z - 5, ROCHE as u16); } }
+    b.g().bord = Some(0);
+    b.hold(&[K::KeyW, K::ControlLeft], 3.0);
+    let z = b.g().barques[0].p.z;
+    b.check(&format!("un mur l'arrête ({:.2} blocs avant la paroi)", z - (q.z - 4) as f64), z > (q.z - 4) as f64 + 0.5 && z < (q.z - 1) as f64);
+    // plongée : le souffle baisse, puis revient près d'un évent
+    b.g().bord = None;
+    let d = DVec3::new(c[0] as f64 + 0.5, c[1] as f64 + 2.0, c[2] as f64 + 14.5);
+    b.g().pl.pos = d;
+    b.g().pl.prev = d;
+    b.g().pl.vel = Default::default();
+    b.hold(&[K::ShiftLeft], 4.0);
+    let a0 = b.g().air;
+    let d = DVec3::new(c[0] as f64 + 3.5, c[1] as f64 + 2.2, c[2] as f64 + 1.5);
+    b.g().pl.pos = d;
+    b.g().pl.prev = d;
+    b.hold(&[K::ShiftLeft], 2.5);
+    let (a1, sous) = (b.g().air, b.g().pl.eye_water);
+    b.check(&format!("souffle : {a0:.1} après quatre secondes, {a1:.1} près de l'évent, toujours sous l'eau"), a0 < 9.0 && a1 > 11.5 && sous);
+    // coffre du temple
+    let k = IVec3::new(c[0], c[1] + 3, c[2]);
+    let s = b.g().world.get(k.x, k.y, k.z);
+    b.g().activate(k, s);
+    let n = b.g().chests.get(&(k.x, k.y, k.z)).map_or(0, |v| v.iter().filter(|s| !s.empty()).count());
+    b.g().open = None;
+    b.check(&format!("le coffre du temple contient {n} trésors"), id(s) == COFFRE && n >= 4);
+    // méduses : elles restent dans l'eau et montent la nuit
+    b.g().time = env_time(1, 23.0);
+    for i in 0..6 { b.g().spawn(crate::mobs::MEDUSE, DVec3::new(c[0] as f64 + 3.0 * i as f64 - 8.0, c[1] as f64 + 9.0, c[2] as f64 + 16.0)); }
+    let y0: f64 = b.g().mobs.iter().map(|m| m.p.y).sum::<f64>() / 6.0;
+    b.g().meta.creative = true;
+    b.hold(&[], 22.0);
+    let l: Vec<f64> = b.g().mobs.iter().filter(|m| m.k == crate::mobs::MEDUSE).map(|m| m.p.y).collect();
+    let y1 = l.iter().sum::<f64>() / l.len().max(1) as f64;
+    let max = l.iter().cloned().fold(0.0, f64::max);
+    b.check(&format!("{} méduses montent la nuit de {y0:.1} à {y1:.1}, sans sortir ({max:.1})", l.len()), l.len() == 6 && max < SEA as f64 + 0.6 && y1 > SEA as f64 - 7.0);
+    b.g().meta.creative = false;
+    // reprise
+    let p = b.g().barques[0].p;
+    b.g().save();
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai mer").expect("monde listé");
+    let g = Game::open(Some(dir), mt, 6);
+    b.a.play(g);
+    b.load();
+    b.hold(&[], 0.5);
+    let e = b.g().barques.first().map_or(99.0, |b| (b.p - p).length());
+    b.check(&format!("la barque attend après reprise (écart {e:.2})"), e < 0.3);
+}
 fn hameau(b: &mut Bot) {
     use crate::hameaux as ham;
     let mut g = Game::create("Essai hameau", "fanal", false, 6);

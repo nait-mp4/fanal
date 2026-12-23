@@ -305,7 +305,7 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
         }
         tx::NEIGE => {
             let f = fb(75, x, y, 4);
-            Px { s: 0.35, ..px(ramp(&[0xd3e0ee, 0xe2ebf5, 0xeff5fa, 0xfbfdff], 0.2 + 0.8 * f, x, y), f) }
+            Px { s: 0.35, ..px(ramp(&[0xb9c9de, 0xc8d6e8, 0xd5e0ee, 0xe2eaf4], 0.2 + 0.8 * f, x, y), f) }
         }
         tx::GLACE => {
             let (a, b, _) = vor(78, x, y, 3);
@@ -722,6 +722,26 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             let k = b - a;
             if k < 0.16 { Px { e: 1.0 - k * 2.0, ..px(ramp(&[0xffe08a, 0xff9a30, 0xe0481a], k * 6.0, x, y), 0.1) } }
             else { Px { e: 0.05, ..px(ramp(&[0x1c1318, 0x33222a, 0x4d343a], unit(id) * 0.5 + nz * 0.4 + k * 0.3, x, y), 0.6 + unit(id) * 0.3) } }
+        }
+        tx::CORAIL_R..=tx::CORAIL_A => {
+            // polypes serrés : un anneau clair, un cœur qui luit
+            let (a, b, id) = vor(1201 + t as u32, x, y, 7);
+            let k = b - a;
+            let pal = [[0x8c2f5c, 0xc9517c, 0xef86a0, 0xffd0cf], [0xa05a1e, 0xd98a34, 0xf4bd5a, 0xfff0b8], [0x1f5f8c, 0x2f93b4, 0x62cbd0, 0xd4fbf0]][(t - tx::CORAIL_R) as usize];
+            let c = (1.0 - a * 1.9).clamp(0.0, 1.0);
+            Px { e: if a < 0.13 { 0.26 } else { 0.03 }, s: 0.4, ..px(mul(ramp(&pal, 0.22 + 0.42 * c * c + 0.22 * unit(id), x, y), 0.62 + 0.38 * (k * 4.0).min(1.0)), 0.3 + 0.7 * c) }
+        }
+        tx::EVENT_H | tx::EVENT_C => {
+            let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5);
+            let edge = dx.abs().max(dy.abs());
+            let brass = |k: f32| px(ramp(&[0x7a5526, 0xb98a3e, 0xe2b862, 0xffe6a8], k, x, y), 0.8);
+            if edge > 13.2 { Px { s: 0.8, ..brass(0.35 + 0.4 * fb(1210, x, y, 5)) } }
+            else if t == tx::EVENT_H {
+                let d = dx.hypot(dy);
+                if d < 9.0 && (d as i32 % 3 != 0) { Px { e: 0.8, s: 0.6, ..px(ramp(&[0x1f8f96, 0x5fe0d6, 0xdcfff6], 1.0 - d / 10.0, x, y), 0.2) } }
+                else { Px { s: 0.8, ..brass(0.25 + 0.3 * fb(1211, x, y, 5)) } }
+            } else if (y as i32 - 8) % 6 < 2 && dx.abs() < 9.0 { Px { e: 0.35, ..px(ramp(&[0x12444c, 0x2f9aa0], 0.7, x, y), 0.1) } }
+            else { px(ramp(&[0x274a52, 0x35626a, 0x4a7f84], fb(1212, x, y, 4), x, y), 0.6) }
         }
         tx::AMETHE => {
             let (a, b, id) = vor(981, x, y, 5);

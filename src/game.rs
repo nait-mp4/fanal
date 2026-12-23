@@ -59,6 +59,9 @@ pub struct Meta {
     pub habites: Vec<[i32; 3]>,
     #[serde(default)]
     pub troc: Vec<([i32; 3], u8, u8, u32, u8)>,
+    /// barques à flot (position, cap)
+    #[serde(default)]
+    pub barques: Vec<([f64; 3], f32)>,
     /// lentilles et veilleuses posées
     #[serde(default)]
     pub optiques: Vec<[i32; 3]>,
@@ -79,7 +82,7 @@ impl Default for Meta {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], habites: vec![], troc: vec![], braises: vec![],
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], barques: vec![], habites: vec![], troc: vec![], braises: vec![],
         }
     }
 }
@@ -111,6 +114,9 @@ pub struct Game {
     pub breaking: Option<(IVec3, f32)>,
     pub truelle: crate::truelle::Truelle,
     pub optique: crate::optique::Optique,
+    pub barques: Vec<crate::barque::Barque>,
+    pub bord: Option<usize>,
+    pub bulle_t: f32,
     pub ham_t: f32,
     /// dernier hameau observé et ses lampadaires allumés
     pub ham_n: ([i32; 3], u8),
@@ -245,7 +251,7 @@ impl Game {
         pl.can_fly = meta.creative;
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
-            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), ham_t: 0.0, ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
+            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), barques: meta.barques.iter().map(|b| crate::barque::Barque::new(DVec3::from(b.0), b.1)).collect(), bord: None, bulle_t: 0.0, ham_t: 0.0, ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
             expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
@@ -271,6 +277,7 @@ impl Game {
         self.meta.furnaces = self.furnaces.iter().map(|(k, v)| (*k, v.clone())).collect();
         self.meta.dusk_day = self.dusk_day;
         self.meta.deaths = self.deaths;
+        self.meta.barques = self.barques.iter().map(|b| (b.p.into(), b.yaw)).collect();
         self.meta.nefs = self.nefs.iter().map(|n| n.store()).collect();
         self.meta.mobs = self.mobs.iter().filter(|m| m.k <= crate::mobs::ECHASSIER && m.dead == 0.0).map(|m| Beast { k: m.k, var: m.var, p: m.p.into(), hp: m.hp, tame: m.tame, seed: m.seed }).collect();
         if self.hp <= 0.0 {
@@ -293,6 +300,8 @@ impl Game {
     }
     pub fn glow(&self) -> Glow {
         let r = if !self.lit { 0.0 } else { match self.equipped[1].id { items::FANAL => 10.0, items::GRAND_FANAL => 16.0, _ => 0.0 } };
+        // en barque, la lampe de proue remplace le fanal
+        if let (true, Some(b)) = (r <= 0.0, self.bord.and_then(|i| self.barques.get(i))) { return Glow { pos: b.proue(), r: 11.0 }; }
         Glow { pos: self.pl.pos + DVec3::Y * 1.1, r }
     }
     pub fn say(&mut self, t: impl Into<String>) {
@@ -335,6 +344,7 @@ impl Game {
         if inp.wheel != 0.0 {
             self.sel = (self.sel as i32 - inp.wheel.signum() as i32).rem_euclid(9) as usize;
         }
+        if self.bord.is_some() && (inp.hit(K::ShiftLeft) || self.hp <= 0.0) { self.descendre(); }
         self.helm_keys(inp);
         if inp.hit(K::KeyR) && self.helm.is_none() && self.held().id < 256 && blocks::def(self.held().id).sculpt {
             let d = if inp.down(K::ShiftLeft) { 7 } else { 1 };
@@ -372,7 +382,8 @@ impl Game {
                 self.nefs_step(&w, DT);
                 let own = if self.helm.is_some() { Wish::default() } else { w };
                 let near = if self.nefs.is_empty() { vec![] } else { let b = self.pl.aabb(); self.nef_boxes(&Aabb { a: b.a - DVec3::splat(1.0), b: b.b + DVec3::splat(1.0) }) };
-                self.pl.step(&self.world, &own, &g, &near, DVec3::ZERO);
+                self.barques_step(&w, DT);
+                if self.bord.is_none() { self.pl.step(&self.world, &own, &g, &near, DVec3::ZERO); }
                 self.pl.prev = p0;
             }
             w.jump_edge = false;
@@ -504,6 +515,11 @@ impl Game {
                 self.breaking = None;
                 return;
             }
+        }
+        if self.barque_act(inp) {
+            self.cool = 0.4;
+            self.breaking = None;
+            return;
         }
         // bêtes d'abord
         if inp.lmb_p || inp.rmb_p {
@@ -894,8 +910,9 @@ impl Game {
         self.dart_geo(&r.rigs, cp, &mut ents);
         self.nef_geo(r, cp, &mut ents);
         self.gardien_geo(&r.rigs, cp, &mut ents);
+        self.barque_geo(&r.rigs, cp, &mut ents);
         let mut view_ents = vec![];
-        if show_hand && !self.outside {
+        if show_hand && !self.outside && !(self.bord.is_some() && self.held().empty()) {
             self.hand(r, &cam, &mut view_ents);
         }
         let (lvl, dens) = self.ink();
@@ -912,8 +929,8 @@ impl Game {
         let open = self.world.sky_light(eb.x, eb.y, eb.z) as f32 / 15.0;
         Frame {
             time: self.clock, sky, lantern, wx: self.wx(), frost: self.sky.cover,
-            lamps: self.levi_lamps(cp).into_iter().chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
-            underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, self.open_s, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
+            lamps: self.levi_lamps(cp).into_iter().chain(self.meduse_lamps(cp)).chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
+            underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * if self.pl.eye_water { 0.22 } else { 1.0 } * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, self.open_s, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
             beacons: self.beacons(cp),
             far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents, view_ents, parts, ui: vec![], cam,
         }

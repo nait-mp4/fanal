@@ -12,7 +12,7 @@ use crate::ui::*;
 
 pub const CASE: i32 = 64;
 /// (titre, explication)
-pub const PAS: [(&str, &str); 17] = [
+pub const PAS: [(&str, &str); 18] = [
     ("Abattre un arbre", "Mains nues, clic gauche maintenu sur un tronc."),
     ("Tailler une pioche", "Sac (E) : tronc, planches, bâtons, puis l'outil."),
     ("Porter une lumière", "Houille et bâton font une torche. Le fanal attend au pied du premier phare."),
@@ -30,14 +30,16 @@ pub const PAS: [(&str, &str); 17] = [
     ("Rendre l'aube", "Trois phares éveillés, attendez la nuit à ciel ouvert. Un lance-lueur sera utile."),
     ("Tendre un rayon", "Une lentille projette la lumière posée derrière elle. Pierre de veille devant."),
     ("Ramener la vie", "Rallumez les lampadaires d'un hameau. Quelqu'un reviendra, avec de quoi troquer."),
+    ("Prendre la mer", "Établi : une barque. Posez-la sur l'eau, clic droit pour embarquer."),
 ];
 /// Ordre de lecture : l'aube ferme la marche.
-const ORDRE: [usize; 17] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 14];
+const ORDRE: [usize; 18] = [0, 1, 2, 3, 4, 5, 17, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 14];
 pub const CAVEAU: u32 = 1;
 pub const VOL: u32 = 2;
 pub const ILE: u32 = 4;
 pub const BOIS: u32 = 8;
 pub const AUBE: u32 = 16;
+pub const MER: u32 = 32;
 
 impl Game {
     pub fn flag(&mut self, f: u32) {
@@ -61,6 +63,7 @@ impl Game {
             11 => m.flags & VOL != 0,
             12 => m.flags & ILE != 0,
             13 => m.phares.len() >= 3,
+            17 => m.flags & MER != 0,
             16 => !m.habites.is_empty(),
             15 => self.optique.rais.values().any(|r| r.len() >= 6),
             _ => m.flags & AUBE != 0,
@@ -83,6 +86,7 @@ impl Game {
                     Lieu::Hameau => format!("Hameau de {}. Personne ne répond.", ruins::nom(p)),
                     Lieu::Epave => "Une nef échouée. Son cœur est froid, mais entier.".into(),
                     Lieu::Caveau => "Un cercle de pierres, et une dalle qui boit la lumière.".into(),
+                    Lieu::Temple => "Un temple noyé. Ses évents soufflent encore.".into(),
                     Lieu::Autel => "Un autel des Veilleurs, au-dessus du monde.".into(),
                 });
                 self.sound(Sfx::Phase, None, 0.6);
@@ -140,7 +144,7 @@ impl BagUi {
         let mut over = next;
         for (n, i) in ORDRE.into_iter().enumerate() {
             let t = PAS[i].0;
-            let y = (y0 + 27.0 + n as f32 * 9.0).round();
+            let y = (y0 + 27.0 + n as f32 * 8.6).round();
             let ok = g.meta.goals >> i & 1 == 1;
             if ui.over(x0 + 10.0, y - 1.0, pw - 20.0, 10.0) { over = Some(i); }
             let c = if ok { [0.62, 0.72, 0.60, 1.0] } else if Some(i) == next { CREAM } else { [0.50, 0.55, 0.68, 1.0] };
@@ -207,7 +211,7 @@ impl BagUi {
             }
         };
         for (p, k) in &g.meta.lieux {
-            let (c, n) = match k { 0 => (hex(0x9b7bff, 1.0), "Caveau".to_string()), 1 => (hex(0xbfe8ff, 1.0), "Autel".to_string()), 2 => (hex(0xd98a4e, 1.0), format!("Hameau de {}", ruins::nom(*p))), _ => (hex(0x63d2c0, 1.0), "Épave".to_string()) };
+            let (c, n) = match k { 0 => (hex(0x9b7bff, 1.0), "Caveau".to_string()), 1 => (hex(0xbfe8ff, 1.0), "Autel".to_string()), 4 => (hex(0x4fd0e0, 1.0), "Temple noyé".to_string()), 2 => (hex(0xd98a4e, 1.0), format!("Hameau de {}", ruins::nom(*p))), _ => (hex(0x63d2c0, 1.0), "Épave".to_string()) };
             mark(ui, [p[0] as f64, p[2] as f64], c, 1.5, n);
         }
         for (p, lit) in &g.near_ph {
@@ -216,6 +220,7 @@ impl BagUi {
             }
         }
         for n in &g.nefs { mark(ui, [n.pos.x, n.pos.z], hex(0x63e0ff, 1.0), 2.0, "Votre nef".into()); }
+        for b in &g.barques { mark(ui, [b.p.x, b.p.z], hex(0xc99a48, 1.0), 1.5, "Votre barque".into()); }
         mark(ui, [g.meta.spawn[0], g.meta.spawn[2]], hex(0xf6efe2, 1.0), 1.5, "Point de retour".into());
         // le joueur : une flèche qui pointe où il regarde
         if let Some((x, y)) = at([g.pl.pos.x, g.pl.pos.z]) {
