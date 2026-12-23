@@ -17,6 +17,8 @@ const VOIR_PHARE: u16 = 900;
 const VOIR_EPAVE: u16 = 901;
 /// Échanges possibles par jour et par offre.
 pub const PAR_JOUR: u8 = 4;
+/// Secondes de jeu entre deux pierres remises en place.
+const CADENCE: f64 = 7.0;
 /// (on donne, on reçoit)
 type Offre = ((u16, u16), (u16, u16));
 pub fn offres(m: u8) -> [Offre; 5] {
@@ -87,6 +89,57 @@ impl Game {
                 (b.var, b.home, b.size) = (m, c, 0.98 + 0.04 * i as f32);
                 self.mobs.push(b);
             }
+            self.rebatir(c);
+        }
+    }
+    /// Les habitants relèvent les maisons, pierre après pierre ; le temps passé ailleurs compte aussi.
+    fn rebatir(&mut self, c: [i32; 3]) {
+        if self.plan.0 != c || self.plan.1.is_empty() { self.plan = (c, ruins::chantier(&self.world.gen, c)); }
+        let i = match self.meta.chantiers.iter().position(|k| k.0 == c) {
+            Some(i) => i,
+            None => { self.meta.chantiers.push((c, 0, self.time)); self.meta.chantiers.len() - 1 }
+        };
+        let total = self.plan.1.len();
+        if [(-20, -20), (20, -20), (-20, 20), (20, 20)].iter().any(|(x, z)| !self.world.loaded(c[0] + x, c[2] + z)) { return; }
+        for _ in 0..12 {
+            let (_, n, t) = self.meta.chantiers[i];
+            let retard = self.time - t;
+            if n as usize >= total || retard < CADENCE { return; }
+            let (q, a, b) = self.plan.1[n as usize];
+            let vu = retard < CADENCE * 8.0;
+            let o = q.as_dvec3() + DVec3::splat(0.5);
+            if vu {
+                // de jour seulement, et il faut quelqu'un sur place
+                if !(0.24..0.78).contains(&env::tod(self.time)) { self.meta.chantiers[i].2 = self.time; return; }
+                let l = |m: &Mob| (m.p - o).as_vec3().length();
+                let Some(k) = (0..self.mobs.len()).filter(|k| { let m = &self.mobs[*k]; m.k == VEILLEUR && m.home == c && m.dead == 0.0 }).min_by(|a, b| l(&self.mobs[*a]).total_cmp(&l(&self.mobs[*b]))) else { return };
+                if l(&self.mobs[k]) > 10.0 && retard < CADENCE * 3.0 {
+                    let v = DVec3::new(c[0] as f64 + 0.5 - o.x, 0.0, c[2] as f64 + 0.5 - o.z);
+                    let m = &mut self.mobs[k];
+                    m.goal = o + v.normalize_or_zero() * 7.0;
+                    m.cool = 6.0;
+                    return;
+                }
+                let d = (o - self.mobs[k].p).as_vec3();
+                self.mobs[k].face(d);
+            }
+            let s = self.world.get(q.x, q.y, q.z);
+            let bb = crate::player::Aabb { a: q.as_dvec3(), b: q.as_dvec3() + DVec3::ONE };
+            if def(b).solid && (bb.hits(&self.pl.aabb()) || self.mobs.iter().any(|m| bb.hits(&m.aabb()))) { return; }
+            // une case que le joueur a changée lui appartient
+            if s == a || a == 0 && matches!(def(s).kind, Kind::Cross) {
+                self.put(q, b);
+                if vu {
+                    self.sound(Sfx::Place(def(b).snd), Some(o), 0.6);
+                    for _ in 0..6 {
+                        let r = Vec3::new(self.rng.f(), self.rng.f(), self.rng.f()) - 0.5;
+                        self.spark(o + (r * 1.1).as_dvec3(), r * 1.2, [1.0, 0.78, 0.42], 0.03, 0.7, 0.0, true);
+                    }
+                }
+            }
+            self.meta.chantiers[i].1 += 1;
+            self.meta.chantiers[i].2 = if vu { self.time } else { t + CADENCE };
+            if n as usize + 1 == total { self.say(format!("{} est rebâti. Une lanterne brûle dans chaque maison.", ruins::nom(c))); }
         }
     }
     fn place_libre(&self, c: [i32; 3], a0: f32) -> Option<DVec3> {

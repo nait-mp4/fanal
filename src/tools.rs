@@ -383,6 +383,17 @@ pub fn run(args: &[String]) -> i32 {
                     g.pl.fly = false;
                 }
             }
+            if o.has("--rebati") {
+                let p = g.pl.pos;
+                let mut l: Vec<_> = crate::ruins::lieux(&g.world.gen, p.x as i32, p.z as i32).into_iter().filter(|l| l.1 == crate::ruins::Lieu::Hameau).map(|l| l.0).collect();
+                l.sort_by_key(|c| ((c[0] as f64 - p.x).powi(2) + (c[2] as f64 - p.z).powi(2)) as i64);
+                if let Some(c) = l.first() {
+                    let v = crate::ruins::chantier(&g.world.gen, *c);
+                    println!("chantier : {} cases", v.len());
+                    for (q, _, s) in v { g.put(q, s); }
+                    for q in crate::hameaux::lampadaires(&g.world.gen, *c) { if id(g.world.get(q.x, q.y, q.z)) == LANTERNE { g.put(q, LANTERNE as u16); } }
+                }
+            }
             if let Some(k) = o.nums("--reste") { g.meta.goals = ((1u32 << crate::carnet::PAS.len()) - 1) & !(1 << k[0] as u32); }
             if let Some(k) = o.nums("--levi") {
                 // Léviathan : secondes déjà passées, lumières restantes

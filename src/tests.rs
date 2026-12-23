@@ -1264,6 +1264,14 @@ fn equerre(b: &mut Bot) {
     b.mouse(true, 3.0);
     let q = [(3, 1), (-3, 1), (3, -1), (-3, -1)].iter().filter(|k| id(get(b, k.0, 0, k.1)) == PL_AUBIER).count();
     b.check(&format!("casser l'un casse les quatre ({q} restent)"), q == 0);
+    // rangements : reflétés à la pose, jamais cassés à distance
+    b.g().put(p + IVec3::new(4, 0, 3), COFFRE as u16);
+    b.g().inv[8] = Stack::new(COFFRE as u16, 9);
+    b.g().refleter_pose(p + IVec3::new(4, 0, 3), COFFRE as u16);
+    let d = id(get(b, -4, 0, 3));
+    b.g().refleter_casse(p + IVec3::new(4, 0, 3), COFFRE as u16);
+    let reste = id(get(b, -4, 0, 3));
+    b.check("un coffre a son reflet, mais n'emporte pas l'autre quand on le casse", d == COFFRE && reste == COFFRE);
     let sol = get(b, -4, -1, 2);
     b.look_at(c(p + IVec3::new(4, -1, 2)) + DVec3::Y * 0.4);
     b.hold(&[], 0.05);
@@ -1546,10 +1554,40 @@ fn hameau(b: &mut Bot) {
     let (x, y) = (b.g().troquer(c, 3, 3), b.g().troquer(c, 3, 4));
     let d = b.g().meta.seen.len() + b.g().meta.lieux.len() - vus;
     b.check(&format!("le cartographe situe un phare et une épave ({d} lieux)"), x && y && d == 2);
+    // ils relèvent les maisons
+    let plan = crate::ruins::chantier(&b.g().world.gen, c);
+    b.g().meta.chantiers = vec![(c, 0, b.g().time)];
+    b.g().freeze_time = false;
+    b.g().time = env_time(2, 9.0);
+    b.g().meta.chantiers[0].2 = b.g().time;
+    b.g().pl.fly = true;
+    b.g().pl.pos = DVec3::new(c[0] as f64, c[1] as f64 + 16.0, c[2] as f64);
+    // une case gardée par le joueur
+    let mien = plan.iter().position(|k| k.1 == 0 && def(k.2).solid).unwrap();
+    b.g().put(plan[mien].0, LAINE_ROUGE as u16);
+    let mut pres = 0;
+    for _ in 0..90 {
+        b.hold(&[], 1.0);
+        b.g().pl.pos.y = c[1] as f64 + 16.0;
+        b.g().hp = 20.0;
+        let n = b.g().meta.chantiers[0].1 as usize;
+        if n > 0 { let q = plan[n - 1].0.as_dvec3(); if b.g().mobs.iter().any(|m| m.k == crate::mobs::VEILLEUR && (m.p - q).length() < 11.0) { pres += 1; } }
+    }
+    let n = b.g().meta.chantiers[0].1;
+    b.check(&format!("au travail : {n} pierres remises en 90 s, un habitant sur place {pres} s"), n >= 6 && n <= 14 && pres > 40);
+    // deux jours passés ailleurs
+    b.g().time += 2.0 * crate::env::DAY;
+    b.hold(&[], 25.0);
+    let fait = plan.iter().filter(|k| b.a.game.as_ref().unwrap().world.get(k.0.x, k.0.y, k.0.z) == k.2).count();
+    let (s, n) = (b.g().world.get(plan[mien].0.x, plan[mien].0.y, plan[mien].0.z), b.g().meta.chantiers[0].1);
+    b.check(&format!("deux jours plus tard : {fait} cases sur {} rebâties (compteur {n})", plan.len()), n as usize == plan.len() && fait * 100 >= plan.len() * 95);
+    b.check("ce que le joueur a posé reste en place", id(s) == LAINE_ROUGE);
+    b.g().freeze_time = true;
+    b.g().time = env_time(5, 12.0);
     // reprise
     b.g().save();
     let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai hameau").expect("monde listé");
-    let ok = mt.habites == vec![c] && !mt.troc.is_empty();
+    let ok = mt.habites == vec![c] && !mt.troc.is_empty() && mt.chantiers.len() == 1;
     let g = Game::open(Some(dir), mt, 6);
     b.a.play(g);
     b.load();
@@ -1746,6 +1784,12 @@ fn singe(b: &mut Bot, n: u32) {
 }
 /// Truelle, clic du milieu : les gestes du bâtisseur.
 fn batir(b: &mut Bot) {
+    let l = crate::items::all();
+    let mut u = l.clone();
+    u.sort();
+    u.dedup();
+    let n: Vec<usize> = (0..4).map(|k| l.iter().filter(|i| crate::items::rayon(**i) == k).count()).collect();
+    b.check(&format!("catalogue : {} objets sans doublon, rayons {n:?}", l.len()), u.len() == l.len() && n.iter().all(|k| *k > 8));
     use crate::items as it;
     let mut g = Game::create("Essai batir", "fanal", false, 5);
     g.meta.tips = 6;

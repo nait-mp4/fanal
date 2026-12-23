@@ -63,6 +63,10 @@ Trois phares rallumés attirent quelque chose.
 
 Les hameaux sont vides et leurs lampadaires éteints (clic droit pour rallumer une lanterne, ou reposez-en une au sommet du poteau). Tous allumés, trois habitants reviennent, l'encre n'approche plus, et un clic droit sur l'un d'eux ouvre le **troc** : vivres, forge, optique ou cartes, quatre échanges par offre et par jour.
 
+## Les hameaux se relèvent
+
+Un hameau rallumé se rebâtit : de jour, ses habitants remettent une pierre toutes les sept secondes environ, porte et lanterne comprises. Le chantier avance aussi en votre absence et pendant votre sommeil. Ce que vous avez posé dans une maison reste à vous.
+
 ## Sous terre
 
 Le **gobe-lueur** avale les torches qu'il aperçoit et son ventre s'allume. Frappez-le : il les recrache et détale. Offrez-lui trois torches (ou une lueur en bocal) : il vous suit partout et remplace le fanal, pierres de veille et marée d'encre comprises.

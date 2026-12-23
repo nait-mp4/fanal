@@ -57,6 +57,9 @@ pub struct Meta {
     /// hameaux rallumés, et échanges du jour (hameau, métier, offre, jour, nombre)
     #[serde(default)]
     pub habites: Vec<[i32; 3]>,
+    /// réparation des hameaux : lieu, pierres remises, heure de la dernière
+    #[serde(default)]
+    pub chantiers: Vec<([i32; 3], u32, f64)>,
     #[serde(default)]
     pub troc: Vec<([i32; 3], u8, u8, u32, u8)>,
     /// barques à flot (position, cap)
@@ -83,7 +86,7 @@ impl Default for Meta {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], equerres: vec![], barques: vec![], habites: vec![], troc: vec![], braises: vec![],
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], equerres: vec![], barques: vec![], habites: vec![], chantiers: vec![], troc: vec![], braises: vec![],
         }
     }
 }
@@ -125,6 +128,8 @@ pub struct Game {
     pub bord: Option<usize>,
     pub bulle_t: f32,
     pub ham_t: f32,
+    /// plan du chantier en cours
+    pub plan: ([i32; 3], Vec<(IVec3, State, State)>),
     /// dernier hameau observé et ses lampadaires allumés
     pub ham_n: ([i32; 3], u8),
     pub mot: u32,
@@ -260,7 +265,7 @@ impl Game {
         pl.can_fly = meta.creative;
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
-            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), chant: Default::default(), note: 7, gestes: vec![], barques: meta.barques.iter().map(|b| crate::barque::Barque::new(DVec3::from(b.0), b.1)).collect(), oeil: None, bord: None, bulle_t: 0.0, ham_t: 0.0, ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
+            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), chant: Default::default(), note: 7, gestes: vec![], barques: meta.barques.iter().map(|b| crate::barque::Barque::new(DVec3::from(b.0), b.1)).collect(), oeil: None, bord: None, bulle_t: 0.0, ham_t: 0.0, plan: Default::default(), ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
             expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, balance: true, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,

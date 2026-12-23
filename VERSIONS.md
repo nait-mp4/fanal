@@ -264,3 +264,17 @@ git worktree add ..\fanal-v0.18.0 v0.18.0; & ..\fanal-v0.18.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.19.0 v0.19.0; & ..\fanal-v0.19.0\Fanal.exe
 ```
+
+## v0.20.0 — Les hameaux se relèvent
+
+- **Heure** : 17:08 · **écoulé** : 3 h 34
+- **Visible** : une fois leurs lampadaires rallumés, **les habitants rebâtissent leur hameau pierre après pierre**, sous vos yeux ou en votre absence, jusqu'à la porte et à la lanterne de chaque maison ; le catalogue créatif est classé en rayons ; l'équerre reflète aussi coffres, fourneaux et couches.
+- **Captures en plus** : `captures/v0.20.0-hameau-avant.png` et `captures/v0.20.0-hameau-apres.png`, même point de vue.
+- **Tests** : `--test hameau` 12/12 (travail sur place, rattrapage après deux jours, respect des blocs du joueur, reprise), `--test equerre` 12/12, les dix-huit autres scénarios sans échec.
+- **Corrigé** : les coraux figuraient deux fois au catalogue ; les conseils d'artisanat trop longs étaient coupés, ils passent sur deux lignes.
+- **Défauts connus** : les habitants travaillent depuis la façade, sans échelle ni échafaudage ; ils ne dorment pas ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.20.0 v0.20.0; & ..\fanal-v0.20.0\Fanal.exe
+```

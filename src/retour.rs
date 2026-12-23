@@ -25,7 +25,7 @@ impl Game {
             let mut n = 0;
             for (p, avant, s) in g.into_iter().rev() {
                 // ce qui a changé depuis, ou qui a servi, reste en place
-                if id(self.world.get(p.x, p.y, p.z)) != id(s) || crate::equerre::actif(id(s)) && id(s) != EQUERRE { continue; }
+                if id(self.world.get(p.x, p.y, p.z)) != id(s) || crate::equerre::actif(id(s)) && id(s) != EQUERRE || matches!(id(s), COFFRE | FOURNEAU | COUCHE) { continue; }
                 if (p.as_dvec3() - self.pl.pos).length() > LOIN { continue; }
                 self.chips(p, s, 6, None);
                 self.put(p, avant);

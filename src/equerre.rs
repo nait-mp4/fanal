@@ -29,7 +29,7 @@ pub fn refleter(s: State, z: bool) -> State {
     }
 }
 pub fn actif(i: u8) -> bool {
-    matches!(i, COFFRE | FOURNEAU | COEUR | FOYER | EQUERRE | COUCHE | COEUR_AUBE)
+    matches!(i, COEUR | FOYER | EQUERRE | COEUR_AUBE)
 }
 
 impl Game {
@@ -105,7 +105,8 @@ impl Game {
     }
     /// Casse aussi les reflets, s'ils sont faits du même bloc façonné.
     pub fn refleter_casse(&mut self, q: IVec3, s: State) {
-        if self.meta.equerres.is_empty() || !crate::nef::crafted(s) { return; }
+        // un coffre ou un fourneau garde ses affaires : on ne casse que celui qu'on vise
+        if self.meta.equerres.is_empty() || !crate::nef::crafted(s) || matches!(id(s), COFFRE | FOURNEAU) { return; }
         for (p, _) in self.reflets(q, s) {
             let r = self.world.get(p.x, p.y, p.z);
             if id(r) == id(s) { self.break_block(p, r); self.eclats(p); }

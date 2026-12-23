@@ -203,7 +203,7 @@ pub fn recipes() -> &'static [Recipe] {
         r(BARQUE, 1, true, 0, &[(Bois, 10), (BATON_I, 4), (I(b::TORCHE as u16), 1)]);
         r(b::EVENT as u16, 1, true, 3, &[(I(L_CUIVRE), 3), (I(b::VERRE as u16), 2), (I(ECLAT), 1)]);
         r(b::LENTILLE as u16, 2, true, 2, &[(I(L_CUIVRE), 2), (I(b::VERRE as u16), 3)]);
-        r(b::CARILLON as u16, 2, true, 0, &[(Bois, 2), (I(L_CUIVRE), 1)]);
+        r(b::CARILLON as u16, 2, true, 2, &[(Bois, 2), (I(L_CUIVRE), 1)]);
         r(b::EQUERRE as u16, 1, true, 0, &[(Bois, 4), (I(L_CUIVRE), 1)]);
         r(b::MIROIR as u16, 2, true, 2, &[(I(L_CUIVRE), 1), (I(L_FER), 1), (I(b::VERRE as u16), 2)]);
         for (v, f) in [(b::VITRAIL_R, b::FLEUR_A), (b::VITRAIL_V, b::FOUGERE), (b::VITRAIL_A, b::FLEUR_B)] {
@@ -356,11 +356,19 @@ pub fn pixel(i: u16) -> Option<impl Fn(i32, i32) -> Option<[u8; 3]>> {
         Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
     })
 }
+/// Rayon du catalogue créatif : construction, lumière, nature, objets.
+pub fn rayon(i: u16) -> usize {
+    use b::*;
+    if i >= 256 { return 3; }
+    let k = i as u8;
+    if matches!(k, MIN_LUMINITE | BLOC_LUMINITE | VERRE | VITRAIL_R..=VITRAIL_A | TORCHE | LANTERNE | VOILE | OMBRE | CRISTAL | LENTILLE | VEILLEUSE | MIROIR | CARILLON | COEUR | COEUR_AUBE | MAGMA | AMETHE) { return 1; }
+    let d = def(i);
+    if matches!(k, ROCHE..=FEUILLES_SAULE | CHAMPI_PIED..=MIN_FER | MOUSSE | CORAIL_ROSE..=EVENT) || matches!(d.kind, Kind::Cross | Kind::Leaves | Kind::Crop) { 2 } else { 0 }
+}
 pub fn all() -> Vec<u16> {
     let mut v: Vec<u16> = (1..=b::CARILLON as u16).filter(|i| ![b::RAYON, b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER, b::BRAISE].contains(&(*i as u8))).collect();
     v.extend(BATON..=DARD);
     v.extend(FANAL..=BARQUE);
-    v.extend(b::CORAIL_ROSE as u16..=b::EVENT as u16);
     v.extend(OUTILS..OUTILS + 20);
     v
 }

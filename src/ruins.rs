@@ -238,18 +238,17 @@ fn epave(g: &Gen, p: &mut Painter, c: [i32; 3]) {
         }
     }
 }
-fn maison(g: &Gen, p: &mut Painter, c: [i32; 3], face: i32, salt: u32) {
+fn maison(p: &mut Painter, c: [i32; 3], face: i32, salt: u32, neuve: bool) {
     let [x0, y0, z0] = c;
     let (hw, hd) = (2 + (salt & 1) as i32, 2);
     let wood = PL_AUBIER + (salt >> 3 & 3) as u8;
     let log = TRONC_AUBIER + (salt >> 3 & 3) as u8;
     let roof = if salt >> 6 & 1 == 0 { CHAUME } else { TUILE_CUIVRE };
-    let _ = g;
     // u le long du faîte, v vers la porte
     let rot = |u: i32, v: i32| match face { 0 => (u, -v), 1 => (v, u), 2 => (-u, v), _ => (-v, -u) };
     // orientation d'une pente dont le haut regarde -v ou +v
     let up = |plus: bool| { let d = if plus { face } else { face + 2 }; (d & 3) as u8 };
-    let worn = |u: i32, y: i32, v: i32, k: u32| hash3(salt, u, y, v) % 100 < k;
+    let worn = |u: i32, y: i32, v: i32, k: u32| !neuve && hash3(salt, u, y, v) % 100 < k;
     for v in -hd - 1..=hd + 1 {
         for u in -hw - 1..=hw + 1 {
             let (dx, dz) = rot(u, v);
@@ -285,6 +284,46 @@ fn maison(g: &Gen, p: &mut Painter, c: [i32; 3], face: i32, salt: u32) {
     let look = [2u8, 1, 0, 3][face as usize & 3];
     put(-hw + 1, -hd + 1, state(COFFRE, look << 4 | 7));
     match salt >> 8 & 3 { 0 => put(hw - 1, -hd + 1, ETABLI as u16), 1 => put(hw - 1, -hd + 1, state(FOURNEAU, look << 4)), 2 => put(hw - 1, -hd + 1, state(COUCHE, look << 4)), _ => put(hw - 1, 0, CHAMPI_PETIT as u16) }
+    if neuve {
+        // la maison achevée reçoit sa porte et sa lanterne
+        put(-hw + 1, hd - 1, LANTERNE as u16);
+        put(0, hd, state(PORTE, look << 4));
+        let (dx, dz) = rot(0, hd);
+        p.set_state(x0 + dx, y0 + 2, z0 + dz, state(PORTE, look << 4 | 1));
+    }
+}
+/// Maisons d'un hameau : sol, façade, tirage.
+fn maisons(g: &Gen, c: [i32; 3]) -> Vec<([i32; 3], i32, u32)> {
+    let [x0, y0, z0] = c;
+    let salt = hash3(g.seed ^ 0x4A5, x0, y0, z0);
+    let n = 4 + (salt >> 1 & 1) as i32 + (salt >> 2 & 1) as i32;
+    (0..n).filter_map(|i| {
+        let h = hash3(salt, i, 0, 0);
+        let a = i as f32 / n as f32 * std::f32::consts::TAU + (h & 63) as f32 * 0.006;
+        let r = 12.5 + (h >> 6 & 3) as f32;
+        let (x, z) = (x0 + (a.cos() * r) as i32, z0 + (a.sin() * r) as i32);
+        let y = site(g, x, z, 3, 3.6, SEA as f32 + 1.0, 150.0)?;
+        let (dx, dz) = (x0 - x, z0 - z);
+        let face = if dx.abs() > dz.abs() { if dx > 0 { 1 } else { 3 } } else if dz > 0 { 2 } else { 0 };
+        Some(([x, y.round() as i32, z], face, h))
+    }).collect()
+}
+/// Ce qui manque aux maisons d'un hameau, dans l'ordre du chantier : case, ruine, neuf.
+pub fn chantier(g: &Gen, c: [i32; 3]) -> Vec<(glam::IVec3, State, State)> {
+    let mut l = vec![];
+    for (o, face, h) in maisons(g, c) {
+        let (ox, oz) = (o[0] - CS / 2, o[2] - CS / 2);
+        let mut b = [vec![0u16; (CS * CS * crate::gen::H) as usize], vec![0u16; (CS * CS * crate::gen::H) as usize]];
+        for (k, b) in b.iter_mut().enumerate() { maison(&mut Painter { b, ox, oz }, o, face, h, k == 1); }
+        let [a, b] = b;
+        let mut m: Vec<_> = (0..a.len()).filter(|i| a[*i] != b[*i]).map(|i| {
+            let k = i as i32;
+            (glam::IVec3::new(ox + k % CS, k / (CS * CS), oz + k / CS % CS), a[i], b[i])
+        }).collect();
+        m.sort_by_key(|q| (matches!(id(q.2), PORTE | LANTERNE), q.0.y, q.0.x, q.0.z));
+        l.extend(m);
+    }
+    l
 }
 fn hameau(g: &Gen, p: &mut Painter, c: [i32; 3]) {
     let [x0, y0, z0] = c;
@@ -302,12 +341,8 @@ fn hameau(g: &Gen, p: &mut Painter, c: [i32; 3]) {
             let y = g.surf(px, pz).h.round() as i32;
             for y in y - 1..=y + 1 { if matches!(id(p.get(px, y, pz)), HERBE | TERRE | SABLE) && id(p.get(px, y + 1, pz)) != TERRE && hash3(salt, px, 3, pz) % 100 < 78 { p.set(px, y, pz, GRAVIER); if !def(p.get(px, y + 1, pz)).solid { p.set(px, y + 1, pz, AIR); } } }
         }
-        if let Some(y) = site(g, x, z, 3, 3.6, SEA as f32 + 1.0, 150.0) {
-            let (dx, dz) = (x0 - x, z0 - z);
-            let face = if dx.abs() > dz.abs() { if dx > 0 { 1 } else { 3 } } else if dz > 0 { 2 } else { 0 };
-            maison(g, p, [x, y.round() as i32, z], face, h);
-        }
     }
+    for (o, face, h) in maisons(g, c) { maison(p, o, face, h, false); }
     // puits de la place
     for dz in -2..=2i32 {
         for dx in -2..=2i32 {

@@ -12,6 +12,7 @@ use winit::keyboard::KeyCode as K;
 pub struct BagUi {
     pub hand: Stack,
     cat: usize,
+    rayon: usize,
     scroll: i32,
     pub page: u8,
     pub zoom: i32,
@@ -274,7 +275,16 @@ impl BagUi {
     }
     fn catalogue(&mut self, ui: &mut Ui, g: &mut Game, inp: &Input, x0: f32, y0: f32, lw: f32, tip: &mut Option<Stack>) {
         ui.text(x0 + 10.0, y0 + 9.0, "CATALOGUE", BRASS);
-        let list = items::all();
+        let mut bulle = None;
+        for (i, (k, nom)) in [(COFFRE as u16, "Tout"), (BRIQUE as u16, "Construction"), (LANTERNE as u16, "Lumière"), (FLEUR_A as u16, "Nature"), (items::tool_id(1, 0), "Objets")].into_iter().enumerate() {
+            let x = x0 + lw - 109.0 + i as f32 * 20.0;
+            let on = self.rayon == i;
+            if ui.button(x, y0 + 4.0, 18.0, 17.0, "", true) { self.rayon = i; self.scroll = 0; }
+            if on { ui.frame(x, y0 + 4.0, 18.0, 17.0, BRASS); }
+            ui.icon(k as u32, x + 2.0, y0 + 5.0, 14.0, [1.0, 1.0, 1.0, if on { 1.0 } else { 0.55 }]);
+            if ui.over(x, y0 + 4.0, 18.0, 17.0) { bulle = Some((x, nom)); }
+        }
+        let list: Vec<u16> = items::all().into_iter().filter(|i| self.rayon == 0 || items::rayon(*i) + 1 == self.rayon).collect();
         let rows = (list.len() as i32 + 7) / 8;
         if ui.over(x0, y0, lw, 172.0) {
             self.scroll -= inp.wheel as i32;
@@ -301,7 +311,12 @@ impl BagUi {
         }
         let k = self.scroll as f32 / (rows - 7).max(1) as f32;
         ui.rect(x0 + lw - 11.0, y0 + 25.0, 3.0, 138.0, hex(0x10162a, 0.9));
-        ui.rect(x0 + lw - 11.0, y0 + 25.0 + 114.0 * k, 3.0, 24.0, BRASS);
+        if rows > 7 { ui.rect(x0 + lw - 11.0, y0 + 25.0 + 114.0 * k, 3.0, 24.0, BRASS); }
+        if let Some((x, t)) = bulle {
+            let l = ui.width(t) + 8.0;
+            ui.rect(x, y0 - 12.0, l, 13.0, hex(0x10162a, 0.95));
+            ui.text(x + 4.0, y0 - 9.0, t, CREAM);
+        }
     }
 
     fn craft(&mut self, ui: &mut Ui, g: &mut Game, inp: &Input, open: Open, x0: f32, y0: f32, lw: f32, ph: f32) {
@@ -363,8 +378,8 @@ impl BagUi {
             }
             let names: Vec<String> = r.ing.iter().map(|(k, _)| Ing::name(k)).collect();
             let msg = if r.bench && !bench { "Demande un établi.".to_string() } else if !have { names.join(", ") } else if let Some(t) = hint(r.out.id) { t.into() } else { "Clic : fabriquer · Maj : en série".into() };
-            let msg: String = if ui.width(&msg) > lw - 18.0 { msg.chars().take(33).chain(['…']).collect() } else { msg };
-            ui.text(x0 + 10.0, y + 31.0, &msg, if r.bench && !bench { RED } else { DIM });
+            let l = ui.wrap(&msg, lw - 18.0);
+            for (k, t) in l.iter().take(2).enumerate() { ui.text(x0 + 10.0, y + if l.len() > 1 { 27.0 } else { 31.0 } + k as f32 * 9.0, t, if r.bench && !bench { RED } else { DIM }); }
         } else {
             ui.text(x0 + 10.0, y, "Survolez une recette.", DIM);
             if !bench {
