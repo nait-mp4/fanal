@@ -5,10 +5,10 @@ use std::sync::Mutex;
 use winit::keyboard::{Key, KeyCode as K, NamedKey};
 
 /// (touche d'origine, nom, effet)
-pub const ACTIONS: [(K, &str, &str); 17] = [
+pub const ACTIONS: [(K, &str, &str); 18] = [
     (K::KeyW, "Z", "avancer"), (K::KeyS, "S", "reculer"), (K::KeyA, "Q", "aller à gauche"), (K::KeyD, "D", "aller à droite"),
     (K::Space, "Espace", "sauter, monter"), (K::ShiftLeft, "Maj", "s'accroupir, descendre"), (K::ControlLeft, "Ctrl", "courir, nager vite"),
-    (K::KeyR, "R", "forme du bloc"), (K::KeyG, "G", "jeter"),
+    (K::KeyR, "R", "forme du bloc"), (K::KeyU, "U", "annuler la dernière pose"), (K::KeyG, "G", "jeter"),
     (K::KeyE, "E", "sac et fabrication"), (K::KeyJ, "J", "carnet et carte"), (K::KeyL, "L", "allumer le fanal"), (K::KeyT, "T", "vue extérieure"),
     (K::KeyP, "P", "mode photo"), (K::KeyF, "F", "voler (créatif)"), (K::KeyV, "V", "tenir la barre d'une nef"), (K::KeyC, "C", "amarrer la nef"),
 ];

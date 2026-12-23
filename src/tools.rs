@@ -87,6 +87,10 @@ pub fn run(args: &[String]) -> i32 {
         }
         let r = render(&format!("{p}/matieres.wav"), 18.0, &|_| mute, &cues).unwrap();
         println!("matières : crête {:.2}, moyenne {:.3}", r.0, r.1);
+        // carillons : une gamme par timbre
+        let cues: Vec<(f32, Sfx)> = (0..60).map(|i| (0.2 + i as f32 * 0.25, Sfx::Note((i % 15) as u8, (i / 15) as u8))).collect();
+        let r = render(&format!("{p}/carillons.wav"), 18.0, &|_| mute, &cues).unwrap();
+        println!("carillons : crête {:.2}, moyenne {:.3}", r.0, r.1);
         let cues = [(0.2, Sfx::Roar), (4.5, Sfx::Thunder), (10.5, Sfx::Tir), (11.2, Sfx::Tir), (12.0, Sfx::Engine), (14.0, Sfx::Tide)];
         let r = render(&format!("{p}/grands.wav"), 21.0, &|_| mute, &cues).unwrap();
         println!("grands : crête {:.2}, moyenne {:.3}", r.0, r.1);
@@ -266,6 +270,20 @@ pub fn run(args: &[String]) -> i32 {
                 p(-6, 0, -6, VEILLEUSE as u16);
                 p(7, 0, -7, VEILLEUSE as u16);
             }
+            // démonstration du chant : une mélodie pliée par deux miroirs, une basse rouge en dessous
+            if o.has("--chant") {
+                let c = g.pl.pos.floor().as_ivec3() + IVec3::new(-7, 1, -6);
+                let mut p = |x: i32, y: i32, z: i32, s: u16| g.put(c + IVec3::new(x, y, z), s);
+                for (z, y) in [(0, 0), (0, 2)] {
+                    p(-1, y, z, state(LANTERNE, 0));
+                    p(0, y, z, state(LENTILLE, 0));
+                }
+                p(-1, -1, 0, PL_AUBIER as u16); p(0, -1, 0, PL_AUBIER as u16); p(-1, 1, 0, PL_AUBIER as u16); p(0, 1, 0, PL_AUBIER as u16);
+                p(1, 0, 0, VITRAIL_R as u16);
+                for (i, n) in [(1, 7), (3, 9), (4, 11), (6, 10), (8, 9), (9, 7), (11, 8)] { p(1 + i, 2, 0, state(CARILLON, n)); }
+                for (i, n) in [(1, 0), (5, 4), (9, 3), (12, 4)] { p(1 + i, 0, 0, state(CARILLON, n)); }
+                p(16, 0, 0, PL_AUBIER as u16); p(16, 1, 0, PL_AUBIER as u16); p(16, 2, 0, PL_AUBIER as u16);
+            }
             // démonstration de l'équerre : un quart de pavillon posé, le reste reflété
             if o.has("--equerre") {
                 let c = g.pl.pos.floor().as_ivec3() + IVec3::new(0, 0, -7);
@@ -365,6 +383,7 @@ pub fn run(args: &[String]) -> i32 {
                     g.pl.fly = false;
                 }
             }
+            if let Some(k) = o.nums("--reste") { g.meta.goals = ((1u32 << crate::carnet::PAS.len()) - 1) & !(1 << k[0] as u32); }
             if let Some(k) = o.nums("--levi") {
                 // Léviathan : secondes déjà passées, lumières restantes
                 g.meta.levi = std::array::from_fn(|i| if (i as f64) < k.get(1).copied().unwrap_or(5.0) { crate::leviathan::VIE } else { 0.0 });

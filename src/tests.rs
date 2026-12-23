@@ -32,6 +32,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "mer" => mer(b),
         "photo" => photo(b),
         "equerre" => equerre(b),
+        "chant" => chant(b),
         "touches" => touches(b),
         "vitrail" => vitrail(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
@@ -969,12 +970,12 @@ fn touches(b: &mut Bot) {
     b.a.screen = Screen::Keys;
     b.hold(&[], 0.05);
     let (x, y) = (320.0 - 188.0, 180.0 - 104.0);
-    b.click_ui(x + 12.0 + 180.0 + 20.0, y + 24.0 + 6.0);
-    let mut i = crate::input::Input { brute: Some((K::KeyU, "U".into())), ..Default::default() };
+    b.click_ui(x + 12.0 + 180.0 + 20.0, y + 37.5 + 6.0);
+    let mut i = crate::input::Input { brute: Some((K::KeyI, "I".into())), ..Default::default() };
     b.tick(&mut i);
     let t = b.a.set.touches.clone();
-    b.check(&format!("cliquer puis presser U change la touche du sac ({t:?})"), t.len() == 1 && t[0].1 == K::KeyU);
-    b.click_ui(x + 12.0 + 180.0 + 20.0, y + 24.0 + 6.0);
+    b.check(&format!("cliquer puis presser I change la touche du sac ({t:?})"), t.len() == 1 && t[0].1 == K::KeyI);
+    b.click_ui(x + 12.0 + 180.0 + 20.0, y + 37.5 + 6.0);
     let mut i = crate::input::Input { brute: Some((K::Escape, "Échap".into())), ..Default::default() };
     i.pressed.push(K::Escape);
     b.tick(&mut i);
@@ -986,6 +987,113 @@ fn touches(b: &mut Bot) {
     let n = b.a.set.touches.len();
     b.check("« Par défaut » rend les touches d'origine", n == 0);
     crate::touches::publier(&[]);
+}
+fn chant(b: &mut Bot) {
+    let mut g = Game::create("Essai chant", "fanal", false, 6);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    b.g().freeze_time = true;
+    b.g().time = env_time(1, 22.0);
+    let p = arena(b, 9);
+    for x in -9..=9 { for z in -9..=9 { for y in 0..6 { b.g().put(p + IVec3::new(x, y, z), 0); } } }
+    b.g().pl.pos = p.as_dvec3() + DVec3::new(0.5, 0.01, 4.5);
+    b.g().pl.prev = b.g().pl.pos;
+    b.hold(&[], 0.2);
+    let get = |b: &mut Bot, x: i32, y: i32, z: i32| b.g().world.get(p.x + x, p.y + y, p.z + z);
+    let clic = |b: &mut Bot, q: DVec3| { b.look_at(q); b.hold(&[], 0.03); b.mouse(false, 0.02); b.hold(&[], 0.25); };
+    // pose, accord au clic droit et à la touche R
+    b.g().inv[0] = Stack::new(CARILLON as u16, 5);
+    b.g().sel = 0;
+    clic(b, c(p + IVec3::new(0, -1, 1)) + DVec3::Y * 0.5);
+    let s0 = get(b, 0, 0, 1);
+    clic(b, c(p + IVec3::new(0, 0, 1)));
+    let s1 = get(b, 0, 0, 1);
+    b.press(K::KeyR);
+    b.press(K::KeyR);
+    let s2 = get(b, 0, 0, 1);
+    b.check(&format!("le carillon se pose et s'accorde ({s0:#x}, {s1:#x}, {s2:#x})"), id(s0) == CARILLON && meta(s1) == meta(s0) + 1 && meta(s2) + 2 == meta(s1));
+    // annuler rend le bloc
+    let n0 = b.g().inv[0].n;
+    b.press(K::KeyU);
+    let (s, n1) = (get(b, 0, 0, 1), b.g().inv[0].n);
+    b.check(&format!("U annule la pose et rend le bloc ({n0} puis {n1})"), s == 0 && n0 == 4 && n1 == 5);
+    // un geste de truelle s'annule d'un coup
+    for x in -2..=2 { b.g().put(p + IVec3::new(x, 0, 1), BRIQUE_ROCHE as u16); }
+    b.g().inv[1] = Stack::new(crate::items::TRUELLE, 1);
+    b.g().inv[2] = Stack::new(BRIQUE_ROCHE as u16, 9);
+    b.g().sel = 1;
+    clic(b, c(p + IVec3::new(0, 0, 1)) + DVec3::Z * 0.5);
+    b.hold(&[], 0.6);
+    let a = (-2..=2).filter(|x| id(get(b, *x, 0, 2)) == BRIQUE_ROCHE).count();
+    b.press(K::KeyU);
+    let d = (-2..=2).filter(|x| id(get(b, *x, 0, 2)) == BRIQUE_ROCHE).count();
+    let n = b.g().inv[2].n;
+    b.check(&format!("un mur de truelle s'annule d'un coup ({a} blocs, puis {d}, sac {n})"), a == 5 && d == 0 && n == 9);
+    // ni duplication ni bloc fantôme après une casse
+    b.g().sel = 2;
+    clic(b, c(p + IVec3::new(0, -1, 3)) + DVec3::Y * 0.5);
+    let q = p + IVec3::new(0, 0, 3);
+    let s = b.g().world.get(q.x, q.y, q.z);
+    b.g().put(q, 0);
+    b.g().inv[2].n = 5;
+    for _ in 0..3 { b.press(K::KeyU); }
+    let n = b.g().inv[2].n;
+    b.check(&format!("rien n'est rendu pour un bloc déjà cassé (posé {}, sac {n})", id(s) == BRIQUE_ROCHE), id(s) == BRIQUE_ROCHE && n == 5);
+    for x in -2..=2 { b.g().put(p + IVec3::new(x, 0, 1), 0); }
+    // un rayon fait sonner la mélodie dans l'ordre, en boucle
+    let y = 1;
+    b.g().pl.pos = p.as_dvec3() + DVec3::new(0.5, 0.01, 6.5);
+    b.g().pl.prev = b.g().pl.pos;
+    for (x, s) in [(-8, state(LANTERNE, 0)), (-7, state(LENTILLE, 0)), (-5, state(CARILLON, 0)), (-3, state(CARILLON, 4)), (0, state(CARILLON, 9)), (5, ROCHE as u16)] { b.g().put(p + IVec3::new(x, y, -4), s); }
+    b.hold(&[], 1.2);
+    let l = p + IVec3::new(-7, y, -4);
+    let n = b.g().optique.rais.get(&[l.x, l.y, l.z]).map_or(0, |v| v.len());
+    b.check(&format!("le rayon traverse les carillons ({n} cases)"), n == 11);
+    let ecoute = |b: &mut Bot, sec: f32| {
+        let mut v: Vec<(f32, u8, u8)> = vec![];
+        let mut t = 0.0;
+        while t < sec {
+            b.g().sfx.clear();
+            b.g().chant_step(1.0 / 60.0);
+            v.extend(b.g().sfx.iter().filter_map(|s| if let crate::survie::Sfx::Note(n, c) = s.0 { Some((t, n, c)) } else { None }));
+            t += 1.0 / 60.0;
+        }
+        b.g().sfx.clear();
+        v
+    };
+    b.g().chant.temps = -0.01;
+    let v = ecoute(b, 4.0);
+    let notes: Vec<u8> = v.iter().map(|k| k.1).collect();
+    let ecarts: Vec<f32> = v.windows(2).map(|w| ((w[1].0 - w[0].0) * 6.0).round()).collect();
+    b.check(&format!("la mélodie boucle en mesure : notes {notes:?}, écarts {ecarts:?} temps"), notes == [0, 4, 9, 0, 4, 9] && ecarts == [2.0, 3.0, 7.0, 2.0, 3.0]);
+    // un vitrail change le timbre
+    b.g().put(p + IVec3::new(-6, y, -4), VITRAIL_A as u16);
+    b.hold(&[], 1.0);
+    let v = ecoute(b, 2.0);
+    b.check(&format!("le vitrail azur change le timbre ({v:?})"), v.len() == 3 && v.iter().all(|k| k.2 == 3));
+    // les bêtes dansent
+    b.g().spawn(crate::mobs::MOUTELLE, p.as_dvec3() + DVec3::new(1.5, 0.05, -1.5));
+    let mut sauts = 0;
+    for _ in 0..600 { b.hold(&[], 1.0 / 60.0); if b.g().mobs.iter().any(|m| m.vel.y > 3.5) { sauts += 1; } }
+    b.check(&format!("la moutelle saute en mesure ({sauts} instants)"), sauts > 0);
+    // couper la lumière coupe la musique
+    b.g().put(p + IVec3::new(-8, y, -4), 0);
+    b.hold(&[], 1.5);
+    let v = ecoute(b, 2.5);
+    b.check(&format!("sans lumière, silence ({} notes)", v.len()), v.is_empty());
+    b.g().put(p + IVec3::new(-8, y, -4), state(LANTERNE, 0));
+    b.g().save();
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai chant").expect("monde listé");
+    let g = Game::open(Some(dir), mt, 6);
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.hold(&[], 1.5);
+    let v = ecoute(b, 2.5);
+    b.check(&format!("la boîte à musique rejoue après rechargement ({} notes)", v.len()), v.len() >= 3);
 }
 fn equerre(b: &mut Bot) {
     let mut g = Game::create("Essai equerre", "fanal", false, 6);
@@ -1474,7 +1582,7 @@ fn singe(b: &mut Bot, n: u32) {
     b.load();
     let t0 = std::time::Instant::now();
     let all = crate::items::all();
-    let keys = [K::KeyW, K::KeyA, K::KeyS, K::KeyD, K::Space, K::ShiftLeft, K::ControlLeft, K::KeyE, K::KeyR, K::KeyL, K::KeyG, K::KeyF, K::KeyJ, K::KeyV, K::KeyC, K::KeyT, K::Escape, K::F1, K::F3, K::Digit1, K::Digit5, K::Digit9];
+    let keys = [K::KeyW, K::KeyA, K::KeyS, K::KeyD, K::Space, K::ShiftLeft, K::ControlLeft, K::KeyE, K::KeyR, K::KeyL, K::KeyG, K::KeyF, K::KeyJ, K::KeyV, K::KeyC, K::KeyT, K::KeyU, K::Escape, K::F1, K::F3, K::Digit1, K::Digit5, K::Digit9];
     let (mut frames, mut trips, mut saves, mut deaths, mut worst) = (0u32, 0, 0, 0, 0.0f32);
     let mut bad = vec![];
     let mut m0 = 0.0;

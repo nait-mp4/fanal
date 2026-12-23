@@ -28,7 +28,7 @@ pub fn refleter(s: State, z: bool) -> State {
         _ => s,
     }
 }
-fn actif(i: u8) -> bool {
+pub fn actif(i: u8) -> bool {
     matches!(i, COFFRE | FOURNEAU | COEUR | FOYER | EQUERRE | COUCHE | COEUR_AUBE)
 }
 
@@ -95,6 +95,8 @@ impl Game {
                 };
                 self.inv[k].take(1);
             }
+            let avant = self.world.get(p.x, p.y, p.z);
+            self.geste_note(p, avant, r);
             self.put(p, r);
             self.flag(crate::carnet::REFLET);
             if id(r) == PORTE { self.put(p + IVec3::Y, r | 0x100); }

@@ -31,6 +31,7 @@ Les touches sont lues par leur position : ZQSD sur un clavier français, WASD su
 | J | carnet des étapes et carte |
 | R | forme du bloc : dalle, escalier, pente, pilier… |
 | L | allumer ou éteindre le fanal porté |
+| U | annuler la dernière pose (reflets et truelle compris) |
 | G | jeter l'objet tenu |
 | F | voler (mode créatif) |
 | V, C, T | nef : prendre la barre, amarrer, changer de vue |
@@ -53,6 +54,7 @@ Trois phares rallumés attirent quelque chose.
 - **Veilleuse** : s'allume seule à la tombée du jour. Derrière une lentille, elle commande un pont ou une porte qui n'existe que la nuit.
 - **Miroir** : coude un rayon à angle droit et lui rend toute sa portée. Clic droit pour le tourner (six orientations) ; posé accroupi, il renvoie vers le haut.
 - **Vitraux** : le soleil peint leurs couleurs au sol, et un rayon qui en traverse un change de nature. **Garance** : il brûle les bêtes. **Mousse** : il fait pousser blé, arbres et baies. **Azur** : il vous porte, dans les airs comme dans les coudes. Un pas de côté pour descendre, Maj pour redescendre un puits vertical.
+- **Carillon** : une impulsion parcourt chaque rayon, une case par temps, six par seconde, et fait sonner les carillons qu'elle traverse. Clic droit : note plus haute ; R : plus basse (quinze notes). La couleur du rayon choisit le timbre (lamelle, corde grave, flûte, cristal), sa longueur arrondie à quatre temps fait la boucle, et tous les rayons jouent ensemble. Les moutelles dansent.
 - Un corps coupe le rayon : une lentille, un couloir et trois pierres de veille au sol font une trappe.
 - **Équerre du bâtisseur** : reflète tout ce que vous posez ou cassez à moins de 24 blocs. Clic droit dessus : est-ouest, nord-sud, ou en croix (quatre blocs d'un clic). Les reflets consomment leurs blocs ; l'aperçu bleu montre où ils iront.
 - **Truelle** : prolonge d'un clic toute la face visée. **Cœur de nef** : fait voler ce qui l'entoure.
@@ -82,6 +84,6 @@ Des robots jouent les scénarios de test avec les vraies touches, dans un dossie
 $env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
 ```
 
-Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail touches equerre singe1`.
+Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail touches equerre chant singe1`.
 
 L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).

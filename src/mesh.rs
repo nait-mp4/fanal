@@ -328,6 +328,16 @@ fn build_vol(v: &Vol, org: [i32; 3]) -> MeshOut {
                         let b = [0.0625, 0.0, 0.0625, 0.9375, 0.875, 0.9375];
                         e.boxed(&mut out.detail, b, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0], t, false, false);
                     }
+                    Kind::Chime => {
+                        let b = |e: &mut Emit, o: &mut Vec<DV>, b: Box6, t: u16| e.box_faces(o, b, b, [t; 6], false, 0, 0);
+                        let o = &mut out.detail;
+                        for y in [0.0f32, 0.90] { b(&mut e, o, [0.18, y, 0.18, 0.82, y + 0.07, 0.82], tx::PLANCHES + 2); }
+                        for (px, pz) in [(0.19f32, 0.19f32), (0.75, 0.19), (0.19, 0.75), (0.75, 0.75)] { b(&mut e, o, [px, 0.07, pz, px + 0.06, 0.90, pz + 0.06], tx::PLANCHES + 2); }
+                        // plus la note est grave, plus le tube est long
+                        let y = 0.12 + 0.32 * meta(s).min(14) as f32 / 14.0;
+                        b(&mut e, o, [0.43, y, 0.43, 0.57, 0.84, 0.57], tx::METAL);
+                        b(&mut e, o, [0.485, 0.84, 0.485, 0.515, 0.90, 0.515], tx::METAL);
+                    }
                     Kind::Mirror => e.mirror(&mut out.detail, meta(s) >> 4 & 7),
                     Kind::Glass if shape(s).0 == 0 || !d.sculpt => {
                         // verre et glace : faces externes seulement

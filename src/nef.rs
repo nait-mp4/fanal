@@ -41,7 +41,7 @@ pub struct Nef {
 /// Bâti par une main : le reste appartient au monde et ne s'envole pas.
 pub fn crafted(s: State) -> bool {
     let i = id(s);
-    matches!(i, LENTILLE | VEILLEUSE | MIROIR | VITRAIL_R | VITRAIL_V | VITRAIL_A | PL_AUBIER..=PL_SAULE | MOELLON..=COEUR) && !matches!(i, HERBES | FLEUR_A | FLEUR_B | FLEUR_C | BUISSON | ROSEAU | CHAMPI_PETIT | ALGUE | CORAIL | BUISSON_SEC | AIGUILLON | FOUGERE | BRIQUE_ANC | CRISTAL | LABOUR | BLE)
+    matches!(i, LENTILLE | VEILLEUSE | MIROIR | CARILLON | VITRAIL_R | VITRAIL_V | VITRAIL_A | PL_AUBIER..=PL_SAULE | MOELLON..=COEUR) && !matches!(i, HERBES | FLEUR_A | FLEUR_B | FLEUR_C | BUISSON | ROSEAU | CHAMPI_PETIT | ALGUE | CORAIL | BUISSON_SEC | AIGUILLON | FOUGERE | BRIQUE_ANC | CRISTAL | LABOUR | BLE)
 }
 /// État d'un bloc après un quart de tour.
 pub fn turn_state(s: State) -> State {

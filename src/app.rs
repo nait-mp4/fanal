@@ -202,7 +202,7 @@ impl App {
                 m = crate::audio::Mood { day: 0.7, wind: 0.10, menu: 1.0, ..Default::default() };
             }
             m.volume = self.set.volume * if self.screen == Screen::Pause { 0.6 } else { 1.0 };
-            m.music = self.set.music;
+            m.music = self.set.music * if self.game.as_ref().map_or(false, |g| g.chant.vif > 0.0) { 0.0 } else { 1.0 };
             self.mood = m;
             self.audio.mood(m);
         }

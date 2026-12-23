@@ -139,6 +139,12 @@ fn mat(s: Snd) -> (f32, f32, f32, f32, f32, f32) {
         Snd::Magic => (2600.0, 2.0, 16.0, 0.5, 880.0, 0.6),
     }
 }
+/// Vitesse de lecture qui amène le registre enregistré à la note voulue.
+fn hauteur(n: u8) -> f32 {
+    let n = n.min(14) as usize;
+    let g = crate::chant::GAMME;
+    2f32.powf((g[n] - g[(n / 5).min(2) * 5 + 2]) as f32 / 12.0)
+}
 /// Clé de banque d'un bruitage.
 fn code(s: Sfx) -> u32 {
     match s {
@@ -163,6 +169,7 @@ fn code(s: Sfx) -> u32 {
         Sfx::Thunder => 14,
         Sfx::Roar => 15,
         Sfx::Tir => 16,
+        Sfx::Note(n, c) => 400 + c as u32 * 3 + (n as u32 / 5).min(2),
         Sfx::Mob(k, w) => 200 + k as u32 * 10 + w as u32,
     }
 }
@@ -207,6 +214,14 @@ pub fn bank() -> Bank {
     put(11, vec![a]);
     put(12, (0..3).map(|i| bell(660.0 * [1.0, 1.125, 1.5][i], 0.9, &[(1.0, 0.6, 5.0), (1.5, 0.35, 6.0), (2.76, 0.2, 9.0)])).collect());
     put(13, vec![{ let a = bell(110.0, 1.8, &[(1.0, 1.0, 2.0), (1.5, 0.6, 2.4), (2.0, 0.5, 3.0), (3.0, 0.3, 4.0)]); let c = thud(&mut r, 0.5, 300.0, 0.8, 8.0, 1.0, 60.0, 0.0); mix(a, &c, 0.0, 0.8) }]);
+    // carillons : quatre timbres, trois registres chacun
+    for reg in 0..3u32 {
+        let f = midi(62.0 + crate::chant::GAMME[reg as usize * 5 + 2] as f32);
+        put(400 + reg, vec![bell(f, 1.7, &[(1.0, 1.0, 3.0), (4.0, 0.28, 9.0), (9.8, 0.07, 22.0)])]);
+        put(403 + reg, vec![bell(f * 0.5, 2.0, &[(1.0, 1.0, 2.6), (2.0, 0.55, 3.6), (3.0, 0.32, 5.0), (4.0, 0.2, 7.0), (5.0, 0.12, 9.0), (6.0, 0.07, 12.0)])]);
+        put(406 + reg, vec![norm(make(1.5, |t, _| { let v = (t * TAU * 5.2).sin() * 0.10 * (t * 2.5).min(1.0); let w = TAU * f * t + v; (w.sin() + 0.16 * (2.0 * w).sin() + 0.05 * (3.0 * w).sin()) * (t * 22.0).min(1.0) * (-t * 2.2).exp() }), 0.8)]);
+        put(409 + reg, vec![bell(f * 2.0, 2.6, &[(1.0, 1.0, 1.7), (2.0, 0.22, 2.8), (2.76, 0.30, 4.2), (5.4, 0.12, 8.0)])]);
+    }
     // tonnerre : claquement puis roulement
     put(14, (0..3).map(|i| {
         let (mut f, mut h) = (Svf::default(), Svf::default());
@@ -632,19 +647,21 @@ impl Audio {
         let Some(tx) = &self.tx else { return };
         let Some(v) = self.bank.get(&code(s)).filter(|v| !v.is_empty()) else { return };
         let buf = v[self.rng.int(0, v.len() as i32 - 1) as usize].clone();
-        let loud = match s { Sfx::Step(_) => 0.42, Sfx::Dig(_) => 0.55, Sfx::Tide => 0.7, Sfx::Mob(..) => 0.75, Sfx::Pop => 0.5, _ => 0.7 };
+        let loud = match s { Sfx::Step(_) => 0.42, Sfx::Dig(_) => 0.55, Sfx::Tide => 0.7, Sfx::Mob(..) => 0.75, Sfx::Pop => 0.5, Sfx::Note(..) => 0.55, _ => 0.7 };
+        // un carillon porte plus loin qu'un pas : la mélodie s'étend sur tout le rayon
+        let pres = if matches!(s, Sfx::Note(..)) { 15.0 } else { 5.5 };
         let (mut l, mut r, mut w) = (0.75, 0.75, 0.10 + wet);
         if let Some(p) = rel {
             let d = p.length();
             if d > 48.0 { return; }
-            let g = 1.0 / (1.0 + (d / 5.5).powi(2)) * (1.0 - d / 48.0);
+            let g = 1.0 / (1.0 + (d / pres).powi(2)) * (1.0 - d / 48.0);
             let pan = (p.x / (d + 0.6)).clamp(-1.0, 1.0) * 0.8;
             l = g * (1.0 - pan).min(1.0);
             r = g * (1.0 + pan).min(1.0);
             w += (d / 30.0).min(0.6);
         }
         let k = vol * loud;
-        let rate = match s { Sfx::Craft | Sfx::Lamp | Sfx::Tide | Sfx::Sleep => 1.0, _ => 0.92 + 0.16 * self.rng.f() };
+        let rate = match s { Sfx::Craft | Sfx::Lamp | Sfx::Tide | Sfx::Sleep => 1.0, Sfx::Note(n, _) => hauteur(n), _ => 0.92 + 0.16 * self.rng.f() };
         let _ = tx.send(Cmd::Play { buf, l: l * k, r: r * k, rate, wet: w });
     }
 }
@@ -660,7 +677,7 @@ pub fn render(path: &str, sec: f32, scene: &dyn Fn(f32) -> Mood, cues: &[(f32, S
         let _ = tx.send(Cmd::Mood(scene(t)));
         for (at, s) in cues {
             if *at >= t && *at < t + block as f32 / SR {
-                let _ = tx.send(Cmd::Play { buf: b[&code(*s)][0].clone(), l: 0.5, r: 0.5, rate: 1.0, wet: 0.15 });
+                let _ = tx.send(Cmd::Play { buf: b[&code(*s)][0].clone(), l: 0.5, r: 0.5, rate: if let Sfx::Note(n, _) = *s { hauteur(n) } else { 1.0 }, wet: 0.15 });
             }
         }
         let mut o = vec![0.0; block * 2];

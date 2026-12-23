@@ -115,6 +115,10 @@ pub struct Game {
     pub breaking: Option<(IVec3, f32)>,
     pub truelle: crate::truelle::Truelle,
     pub optique: crate::optique::Optique,
+    pub chant: crate::chant::Chant,
+    /// dernière note réglée, reprise à la pose suivante
+    pub note: u8,
+    pub gestes: Vec<crate::retour::Geste>,
     /// œil du mode photo : position, cap, site
     pub oeil: Option<(DVec3, f32, f32)>,
     pub barques: Vec<crate::barque::Barque>,
@@ -256,7 +260,7 @@ impl Game {
         pl.can_fly = meta.creative;
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
-            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), barques: meta.barques.iter().map(|b| crate::barque::Barque::new(DVec3::from(b.0), b.1)).collect(), oeil: None, bord: None, bulle_t: 0.0, ham_t: 0.0, ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
+            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), chant: Default::default(), note: 7, gestes: vec![], barques: meta.barques.iter().map(|b| crate::barque::Barque::new(DVec3::from(b.0), b.1)).collect(), oeil: None, bord: None, bulle_t: 0.0, ham_t: 0.0, ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
             expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, balance: true, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
@@ -351,7 +355,11 @@ impl Game {
         }
         if self.bord.is_some() && (inp.hit(K::ShiftLeft) || self.hp <= 0.0) { self.descendre(); }
         self.helm_keys(inp);
-        if inp.hit(K::KeyR) && self.helm.is_none() && self.held().id < 256 && blocks::def(self.held().id).sculpt {
+        if inp.hit(K::KeyU) { self.annuler(); }
+        let tube = self.aim.as_ref().filter(|h| id(h.s) == CARILLON).map(|h| h.pos);
+        if let (Some(p), true) = (tube, inp.hit(K::KeyR)) {
+            self.accorder(p, -1);
+        } else if inp.hit(K::KeyR) && self.helm.is_none() && self.held().id < 256 && blocks::def(self.held().id).sculpt {
             let d = if inp.down(K::ShiftLeft) { 7 } else { 1 };
             self.shape = (self.shape + d) % 8;
             self.shape_t = 1.6;
@@ -450,6 +458,7 @@ impl Game {
         }
         self.truelle_step(dt);
         self.optique_step(dt);
+        self.chant_step(dt);
         self.hameaux_step(dt);
         self.feuilles(dt);
         self.particles(dt);
@@ -692,6 +701,7 @@ impl Game {
             _ if b == LENTILLE => (crate::optique::vers(self.pl.dir()) ^ (self.pl.sneak > 0.5) as u8) << 4,
             // la ligne de l'équerre part devant soi
             _ if b == EQUERRE => { let d = self.pl.dir(); (d.x.abs() > d.z.abs()) as u8 * 16 }
+            _ if b == CARILLON => self.note,
             _ if b == MIROIR => crate::optique::pose(self.pl.dir(), self.pl.sneak > 0.5) << 4,
             _ if b == VEILLEUSE => !(0.27..0.73).contains(&env::tod(self.time)) as u8,
             _ if d.sculpt && self.shape > 0 => {
@@ -720,11 +730,14 @@ impl Game {
     fn place(&mut self, p: IVec3, s: State, at: Vec3, n: IVec3, edge: bool) -> bool {
         // blocs actionnables : une action par clic, pas de répétition
         if self.pl.sneak <= 0.5 {
-            if !edge && matches!(id(s), LANTERNE | PORTE | ETABLI | FOURNEAU | COFFRE | COUCHE | COEUR | FOYER | MIROIR | EQUERRE) {
+            if !edge && matches!(id(s), LANTERNE | PORTE | ETABLI | FOURNEAU | COFFRE | COUCHE | COEUR | FOYER | MIROIR | EQUERRE | CARILLON) {
                 return false;
             }
         }
         let Some((q, st)) = self.placement(p, s, at, n) else { return false };
+        let avant = self.world.get(q.x, q.y, q.z);
+        self.geste_neuf();
+        self.geste_note(q, avant, st);
         self.put(q, st);
         if id(st) == PORTE {
             self.put(q + IVec3::Y, st | 0x100);
@@ -922,6 +935,7 @@ impl Game {
             self.equerre_geo(cp, &mut parts);
         }
         self.optique_geo(cp, &mut parts);
+        self.chant_geo(cp, &mut parts);
         self.part_geo(cp, &mut parts);
         self.meteo_geo(cp, &mut parts);
         let mut ents = vec![];

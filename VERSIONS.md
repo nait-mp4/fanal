@@ -236,3 +236,17 @@ git worktree add ..\fanal-v0.16.0 v0.16.0; & ..\fanal-v0.16.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.17.0 v0.17.0; & ..\fanal-v0.17.0\Fanal.exe
 ```
+
+## v0.18.0 — La lumière chante
+
+- **Heure** : 16:47 · **écoulé** : 3 h 13
+- **Visible** : **les carillons**. Une impulsion parcourt chaque rayon et fait sonner ceux qu'elle traverse : la distance fait le rythme, la couleur du vitrail le timbre, la longueur du rayon la boucle. La musique du jeu se tait pour écouter et les moutelles dansent. **U annule la dernière pose**, reflets et truelle compris, et rend les blocs. Vingt et unième étape au carnet.
+- **Captures en plus** : `captures/v0.18.0-chant.png`.
+- **Tests** : `--test chant` 10/10 (ordre, mesure, timbre, annulation sans duplication, rechargement), justesse des 60 notes mesurée par analyse de fréquence, les dix-huit autres scénarios sans échec.
+- **Corrigé** : la pose à la truelle ne s'annulait pas (défaut noté en v0.10) ; explications du carnet coupées quand elles étaient longues.
+- **Défauts connus** : l'annulation oublie les gestes à la fermeture du monde ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.18.0 v0.18.0; & ..\fanal-v0.18.0\Fanal.exe
+```

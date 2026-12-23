@@ -12,7 +12,7 @@ use crate::ui::*;
 
 pub const CASE: i32 = 64;
 /// (titre, explication)
-pub const PAS: [(&str, &str); 20] = [
+pub const PAS: [(&str, &str); 21] = [
     ("Abattre un arbre", "Mains nues, clic gauche maintenu sur un tronc."),
     ("Tailler une pioche", "Sac (E) : tronc, planches, bâtons, puis l'outil."),
     ("Porter une lumière", "Houille et bâton font une torche. Le fanal attend au pied du premier phare."),
@@ -33,9 +33,10 @@ pub const PAS: [(&str, &str); 20] = [
     ("Prendre la mer", "Établi : une barque. Posez-la sur l'eau, clic droit pour embarquer."),
     ("Voyager dans la lumière", "Un vitrail azur devant une lentille : le rayon porte. Les miroirs le font tourner."),
     ("Bâtir en miroir", "Posez une équerre : ce que vous bâtissez autour se reflète de l'autre côté."),
+    ("Faire chanter la lumière", "Des carillons sur le trajet d'un rayon : chaque case est un temps, chaque couleur un timbre."),
 ];
 /// Ordre de lecture : l'aube ferme la marche.
-const ORDRE: [usize; 20] = [0, 1, 2, 3, 4, 19, 5, 17, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 18, 14];
+const ORDRE: [usize; 21] = [0, 1, 2, 3, 4, 19, 5, 17, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 18, 20, 14];
 pub const CAVEAU: u32 = 1;
 pub const VOL: u32 = 2;
 pub const ILE: u32 = 4;
@@ -44,6 +45,7 @@ pub const AUBE: u32 = 16;
 pub const MER: u32 = 32;
 pub const PORTE_AZUR: u32 = 64;
 pub const REFLET: u32 = 128;
+pub const CHANT: u32 = 256;
 
 impl Game {
     pub fn flag(&mut self, f: u32) {
@@ -69,6 +71,7 @@ impl Game {
             13 => m.phares.len() >= 3,
             17 => m.flags & MER != 0,
             18 => m.flags & PORTE_AZUR != 0,
+            20 => m.flags & CHANT != 0,
             19 => m.flags & REFLET != 0,
             16 => !m.habites.is_empty(),
             15 => self.optique.rais.values().any(|r| r.len() >= 6),
@@ -151,7 +154,7 @@ impl BagUi {
         for (n, i) in ORDRE.into_iter().enumerate() {
             let t = PAS[i].0;
             let cw = ((pw - 20.0) / 2.0).floor();
-            let (x0, y) = (x0 + (n / 10) as f32 * cw, y0 + 30.0 + (n % 10) as f32 * 14.0);
+            let (x0, y) = (x0 + (n / 11) as f32 * cw, y0 + 30.0 + (n % 11) as f32 * 13.0);
             let ok = g.meta.goals >> i & 1 == 1;
             if ui.over(x0 + 10.0, y - 2.0, cw - 2.0, 13.0) { over = Some(i); }
             let c = if ok { [0.62, 0.72, 0.60, 1.0] } else if Some(i) == next { CREAM } else { [0.50, 0.55, 0.68, 1.0] };
@@ -161,12 +164,14 @@ impl BagUi {
             ui.text(x0 + 26.0, y, t, c);
         }
         let n = g.meta.goals.count_ones();
-        ui.right(x0 + pw - 14.0, y0 + 199.0, &format!("{n}/{}", PAS.len()), BRASS);
-        ui.rect(x0 + 10.0, y0 + 181.0, pw - 20.0, 1.0, LINE);
-        ui.text(x0 + 14.0, y0 + 188.0, over.map_or("L'aube est revenue. Le monde est à vous.", |i| PAS[i].1), CREAM);
+        ui.right(x0 + pw - 14.0, y0 + 200.0, &format!("{n}/{}", PAS.len()), BRASS);
+        ui.rect(x0 + 10.0, y0 + 174.0, pw - 20.0, 1.0, LINE);
+        // une explication longue prend deux lignes
+        let dit = ui.wrap(over.map_or("L'aube est revenue. Le monde est à vous.", |i| PAS[i].1), pw - 28.0);
+        for (k, l) in dit.iter().take(2).enumerate() { ui.text(x0 + 14.0, y0 + if dit.len() > 1 { 178.0 } else { 183.0 } + k as f32 * 10.0, l, CREAM); }
         let l = &g.meta.lieux;
         let c = |k: Lieu| l.iter().filter(|l| l.1 == k as u8).count();
-        ui.text(x0 + 14.0, y0 + 199.0, &format!("Phares {} · hameaux {} · caveaux {} · épaves {} · autels {}", g.meta.phares.len(), c(Lieu::Hameau), c(Lieu::Caveau), c(Lieu::Epave), c(Lieu::Autel)), DIM);
+        ui.text(x0 + 14.0, y0 + 200.0, &format!("Phares {} · hameaux {} · caveaux {} · épaves {} · autels {}", g.meta.phares.len(), c(Lieu::Hameau), c(Lieu::Caveau), c(Lieu::Epave), c(Lieu::Autel)), DIM);
     }
     #[allow(clippy::too_many_arguments)]
     fn carte(&mut self, ui: &mut Ui, g: &mut Game, inp: &Input, x0: f32, y0: f32, pw: f32, ph: f32) {

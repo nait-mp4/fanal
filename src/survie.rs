@@ -31,6 +31,8 @@ pub enum Sfx {
     Thunder,
     Roar,
     Tir,
+    /// carillon : note, timbre
+    Note(u8, u8),
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Drop {
@@ -434,6 +436,7 @@ impl Game {
                 self.say(["Équerre : reflet d'est en ouest.", "Équerre : reflet du nord au sud.", "Équerre : reflet en croix, quatre à la fois."][m as usize]);
                 self.sound(Sfx::Lamp, Some(c), 0.6);
             }
+            CARILLON => self.accorder(p, 1),
             MIROIR => {
                 self.put(p, state(MIROIR, ((meta(s) >> 4 & 7) + 1) % 6 << 4));
                 self.sound(Sfx::Lamp, Some(c), 0.6);

@@ -56,7 +56,7 @@ pub fn pose(d: Vec3, haut: bool) -> u8 {
 }
 fn vitre(i: u8) -> bool { (VITRAIL_R..=VITRAIL_A).contains(&i) }
 fn passe(s: State) -> bool {
-    s == 0 || id(s) == RAYON || (!blocks::def(s).solid && !matches!(blocks::def(s).kind, Kind::Water | Kind::Phase | Kind::Door)) || id(s) == VERRE || vitre(id(s))
+    s == 0 || id(s) == RAYON || (!blocks::def(s).solid && !matches!(blocks::def(s).kind, Kind::Water | Kind::Phase | Kind::Door)) || id(s) == VERRE || vitre(id(s)) || id(s) == CARILLON
 }
 
 impl Game {
@@ -130,7 +130,7 @@ impl Game {
             let ray = rais.entry(k).or_insert_with(|| {
                 // au chargement, le rayon enregistré dans le monde est repris tel quel
                 if meta(s) & 8 == 0 { return vec![]; }
-                self.trace(p, d, false).into_iter().filter(|q| q.m || matches!(id(self.world.get(q.p.x, q.p.y, q.p.z)), RAYON | VERRE | VITRAIL_R..=VITRAIL_A)).collect()
+                self.trace(p, d, false).into_iter().filter(|q| q.m || matches!(id(self.world.get(q.p.x, q.p.y, q.p.z)), RAYON | VERRE | CARILLON | VITRAIL_R..=VITRAIL_A)).collect()
             });
             let on = self.recue(p - d) >= SEUIL;
             if on != (meta(s) & 8 != 0) {
@@ -168,6 +168,7 @@ impl Game {
             if s != state(RAYON, c) && (s == 0 || id(s) == RAYON) { world.set(q.x, q.y, q.z, state(RAYON, c)); }
         }
         self.optique.rais = rais;
+        self.chant_liste();
         self.teintes();
     }
     /// Ce que font les rayons teints : brûler, faire pousser.

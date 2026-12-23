@@ -735,6 +735,17 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             let k = if z == 9 { 0.95 } else if z < 4 { 0.42 + 0.2 * unit(hash2(1301, z as i32, 0)) } else { 0.08 + 0.3 * unit(hash2(1302, z as i32, 1)) };
             Px { a: 0.34, s: 0.95, ..px(ramp(&pal, k + 0.10 * fb(1303, x, y, 5), x, y), 0.45) }
         }
+        tx::CARILLON => {
+            let dx = (x as f32 - 15.5).abs();
+            let bois = px(ramp(&[0x5b3a26, 0x7a5136, 0x966a47, 0xb08560], 0.4 + 0.4 * fb(1320, x, y / 4, 6), x, y), 0.4);
+            if y < 3 || y > 28 || dx > 13.0 { return bois; }
+            // trois tubes de longueurs inégales
+            for (c, bas) in [(7.0f32, 25), (15.5, 20), (24.0, 15)] {
+                let d = (x as f32 - c).abs();
+                if d < 2.6 && y < bas { return Px { s: 0.9, ..px(ramp(&[0x7a5526, 0xc99a48, 0xffe9ae], 1.0 - d / 3.2 + 0.1 * nz, x, y), 0.8) }; }
+            }
+            px(ramp(&[0x141a33, 0x1d2647, 0x28345c], fb(1321, x, y, 5), x, y), 0.2)
+        }
         tx::EQ_X..=tx::EQ_C => {
             let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5);
             let bois = |k: f32| px(ramp(&[0x4a2f1f, 0x6d4830, 0x8a6040, 0xa87c55], k, x, y), 0.5);

@@ -75,6 +75,8 @@ impl Game {
                 let Some(k) = self.inv.iter().position(|k| !k.empty() && k.id == b) else { self.truelle.file.clear(); break };
                 self.inv[k].take(1);
             }
+            let avant = self.world.get(q.x, q.y, q.z);
+            self.geste_note(q, avant, s);
             self.put(q, s);
             self.refleter_pose(q, s);
             self.truelle.rang += 1;
@@ -89,6 +91,7 @@ impl Game {
             }
         }
     }
+    pub fn truelle_stop(&mut self) { self.truelle.file.clear(); }
     /// Clic droit : engage le tracé.
     pub fn truelle_use(&mut self) {
         if self.truelle.plan.is_empty() {
@@ -103,6 +106,7 @@ impl Game {
         let s = self.truelle.s;
         self.truelle.file = std::mem::take(&mut self.truelle.plan).into_iter().map(|q| (q, s)).collect();
         self.truelle.rang = 0;
+        self.geste_neuf();
         self.swing = 1.0;
     }
     /// Contour doré de ce qui va être posé.
