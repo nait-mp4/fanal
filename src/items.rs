@@ -122,6 +122,10 @@ pub fn give(inv: &mut [Stack], mut s: Stack) -> Stack {
     }
     s
 }
+/// Y a-t-il de la place pour au moins une unité ?
+pub fn room(inv: &[Stack], s: &Stack) -> bool {
+    inv.iter().any(|q| q.empty() || (q.fits(s) && q.n < max_stack(s.id)))
+}
 pub fn count(inv: &[Stack], f: &dyn Fn(u16) -> bool) -> u32 {
     inv.iter().filter(|s| !s.empty() && f(s.id)).map(|s| s.n as u32).sum()
 }
@@ -233,6 +237,15 @@ pub fn craft(inv: &mut [Stack], r: &Recipe) -> Stack {
     r.out
 }
 
+/// Regroupe et trie un inventaire.
+pub fn sort(inv: &mut [Stack]) {
+    let mut v: Vec<Stack> = inv.iter_mut().map(std::mem::take).filter(|s| !s.empty()).collect();
+    v.sort_by_key(|s| (if s.id >= OUTILS { 0 } else if s.id >= FANAL { 1 } else if s.id >= 256 { 2 } else { 3 }, s.id));
+    for s in v {
+        let left = give(inv, s);
+        debug_assert!(left.empty());
+    }
+}
 /// Butin d'un bloc cassé en survie.
 pub fn drops(s: b::State, tier: u8, right_tool: bool, rnd: &mut dyn FnMut() -> f32) -> Vec<Stack> {
     let i = b::id(s);

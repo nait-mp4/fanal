@@ -72,6 +72,7 @@ pub struct App {
     pub fps: f32,
     pub t: f32,
     pub apply: bool,
+    pub bag: crate::inv::BagUi,
 }
 
 impl App {
@@ -82,7 +83,7 @@ impl App {
         let set = Settings::load();
         let mut a = App {
             set, screen: Screen::Title, back: Screen::Title, game: None, atlas: std::rc::Rc::new(atlas), quit: false, want_grab: false, hud: true, debug: false, shot: false, worlds: list_worlds(), scroll: 0,
-            confirm_del: None, name: String::new(), seed: String::new(), creative: false, field: 0, fps: 0.0, t: 0.0, apply: true,
+            confirm_del: None, name: String::new(), seed: String::new(), creative: false, field: 0, fps: 0.0, t: 0.0, apply: true, bag: Default::default(),
         };
         a.panorama();
         a
@@ -118,7 +119,19 @@ impl App {
         r.shadows = self.set.shadows;
         let playing = self.screen == Screen::Play;
         let menu_bg = matches!(self.screen, Screen::Title | Screen::Worlds | Screen::Create) || (self.screen == Screen::Settings && self.back == Screen::Title);
-        if inp.hit(K::Escape) {
+        // --- sac et panneaux
+        let mut toggled = false;
+        if playing {
+            if let Some(g) = &mut self.game {
+                if g.open.is_some() && (inp.hit(K::Escape) || inp.hit(K::KeyE)) {
+                    self.bag.close(g);
+                    toggled = true;
+                } else if g.ready && g.hp > 0.0 && g.sleeping.is_none() && inp.hit(K::KeyE) {
+                    g.open = Some(crate::survie::Open::Bag);
+                }
+            }
+        }
+        if inp.hit(K::Escape) && !toggled {
             match self.screen {
                 Screen::Play => {
                     self.screen = Screen::Pause;
@@ -156,7 +169,10 @@ impl App {
             g.pl.yaw = 0.6 + self.t * 0.012;
         }
         let paused = self.screen == Screen::Pause || (self.screen == Screen::Settings && !menu_bg);
-        g.update(if playing { Some(inp) } else { None }, if paused { 0.0 } else { dt }, 0.0021 * self.set.sens);
+        if g.hp <= 0.0 && g.open.is_some() {
+            self.bag.close(g);
+        }
+        g.update(if playing && g.open.is_none() { Some(inp) } else { None }, if paused { 0.0 } else { dt }, 0.0021 * self.set.sens);
         let mut f = g.frame(r, if menu_bg { 62.0 } else { self.set.fov }, self.hud && !menu_bg);
         if !self.hud {
             f.parts.clear();
@@ -174,6 +190,13 @@ impl App {
                 if self.hud {
                     hud(&mut ui, g, self.debug, self.fps, r);
                 }
+                if let Some(o) = g.open {
+                    self.bag.show(&mut ui, g, inp, o);
+                }
+                if g.hp <= 0.0 && death(&mut ui, g) {
+                    g.respawn();
+                }
+                self.want_grab = g.open.is_none() && g.hp > 0.0;
             }
             s => {
                 if s == Screen::Pause && self.hud {
@@ -360,7 +383,7 @@ impl App {
                     self.apply = true;
                 }
                 row += 24.0;
-                for (i, l) in ["ZQSD marcher · Espace sauter · Maj s'accroupir · Ctrl courir", "Clic casser · Clic droit poser ou activer · R forme du bloc", "1-9 et molette objets · F voler (créatif) · F2 capture · F3 infos"].into_iter().enumerate() {
+                for (i, l) in ["ZQSD marcher · Espace sauter · Maj s'accroupir · Ctrl courir", "Clic casser, frapper · Clic droit poser, activer, manger · R forme du bloc", "E sac · L fanal · G jeter · F voler (créatif) · F2 photo · F3 infos"].into_iter().enumerate() {
                     ui.center(cx, row + i as f32 * 11.0, l, DIM);
                 }
                 if ui.button(cx - 50.0, y + 184.0, 100.0, 18.0, "Retour", true) {
@@ -462,8 +485,22 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
         ui.rect(cx + x, cy + y, a, b, hex(0xfff6e0, 0.85));
     }
     hotbar(ui, g, cx, h - 24.0);
+    if !g.meta.creative {
+        vitals(ui, g, cx, h - 37.0);
+    }
+    tide(ui, g);
+    for (i, (s, l)) in g.picked.iter().rev().enumerate() {
+        let a = l.min(1.0);
+        let y = h - 22.0 - i as f32 * 13.0;
+        ui.icon(s.id as u32, w - 16.0, y, 12.0, [1.0, 1.0, 1.0, a]);
+        ui.right(w - 19.0, y + 3.0, &format!("{} +{}", items::name(s.id), s.n), [0.96, 0.94, 0.88, a]);
+    }
+    if let Some(t) = g.sleeping {
+        let k = (1.0 - (t - 1.5).abs() / 1.5).clamp(0.0, 1.0) * 1.6;
+        ui.rect(0.0, 0.0, w, h, hex(0x05070d, k.min(1.0)));
+    }
     if g.shape_t > 0.0 {
-        ui.center(cx, h - 52.0, SHAPES[g.shape as usize], [BRASS[0], BRASS[1], BRASS[2], (g.shape_t * 2.0).min(1.0)]);
+        ui.center(cx, h - 58.0, SHAPES[g.shape as usize], [BRASS[0], BRASS[1], BRASS[2], (g.shape_t * 2.0).min(1.0)]);
     }
     for (i, (t, l)) in g.toast.iter().enumerate() {
         ui.text(6.0, 20.0 + i as f32 * 11.0, t, [0.96, 0.94, 0.88, l.min(1.0)]);
@@ -481,6 +518,78 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
             ui.text(5.0, 6.0 + i as f32 * 11.0, t, CREAM);
         }
     }
+}
+/// Petit dessin en pixels : une chaîne par ligne.
+fn pix(ui: &mut Ui, x: f32, y: f32, rows: &[&str], pal: &[(char, Col)], cut: f32) {
+    for (j, r) in rows.iter().enumerate() {
+        for (i, c) in r.chars().enumerate() {
+            if let Some(p) = pal.iter().find(|p| p.0 == c) {
+                let c = if i as f32 >= cut { hex(0x2a3350, 0.9) } else { p.1 };
+                ui.rect(x + i as f32, y + j as f32, 1.0, 1.0, c);
+            }
+        }
+    }
+}
+/// Santé en flammes, faim en épis, souffle, encre.
+fn vitals(ui: &mut Ui, g: &Game, cx: f32, y: f32) {
+    const FLAME: [&str; 8] = ["...o...", "..oo...", "..omo..", ".omho..", ".omhmo.", "ommhmo.", "omhhmo.", ".ooooo."];
+    const GRAIN: [&str; 8] = ["...o...", "..oho..", ".ohmmo.", ".omhmo.", "..ohmo.", ".ohmo..", "..oso..", "...s..."];
+    let fp = [('o', hex(0xb8322c, 1.0)), ('m', hex(0xf0641c, 1.0)), ('h', hex(0xffd76a, 1.0))];
+    let gp = [('o', hex(0x9a6b22, 1.0)), ('m', hex(0xd9a441, 1.0)), ('h', hex(0xffe08c, 1.0)), ('s', hex(0x7a8f48, 1.0))];
+    for i in 0..10 {
+        let k = (g.hp - i as f32 * 2.0).clamp(0.0, 2.0) / 2.0;
+        let bob = if g.hp <= 6.0 { ((g.clock * 9.0 + i as f32).sin()).round() } else { 0.0 };
+        pix(ui, cx - 91.0 + i as f32 * 8.5, y + bob, &FLAME, &fp, if k >= 1.0 { 9.0 } else if k > 0.0 { 3.0 } else { 0.0 });
+        let k = (g.food - i as f32 * 2.0).clamp(0.0, 2.0) / 2.0;
+        pix(ui, cx + 84.0 - i as f32 * 8.5, y, &GRAIN, &gp, if k >= 1.0 { 9.0 } else if k > 0.0 { 3.0 } else { 0.0 });
+    }
+    if g.air < 11.9 {
+        let k = (g.air / 12.0).clamp(0.0, 1.0);
+        ui.rect(cx + 6.0, y - 7.0, 85.0, 4.0, hex(0x10162a, 0.8));
+        ui.rect(cx + 7.0 + 83.0 * (1.0 - k), y - 6.0, 83.0 * k, 2.0, hex(0x9bd3e8, 1.0));
+    }
+    if g.ink_t > 0.05 {
+        let k = (g.ink_t / 4.0).min(1.0);
+        ui.rect(cx - 91.0, y - 7.0, 85.0, 4.0, hex(0x10162a, 0.8));
+        ui.rect(cx - 90.0, y - 6.0, 83.0 * k, 2.0, hex(0xa58bff, 1.0));
+        let v = 0.55 * k;
+        ui.grad(0.0, 0.0, ui.w, ui.h * 0.45, [0.05, 0.02, 0.12, v], [0.05, 0.02, 0.12, 0.0]);
+        ui.grad(0.0, ui.h * 0.55, ui.w, ui.h * 0.45, [0.05, 0.02, 0.12, 0.0], [0.05, 0.02, 0.12, v]);
+    }
+}
+/// Échelle de la marée : altitude de l'encre par rapport au joueur.
+fn tide(ui: &mut Ui, g: &Game) {
+    let (lvl, d) = env::ink(g.time);
+    let t = env::tod(g.time);
+    let (x, y, h) = (ui.w - 14.0, 24.0, 70.0);
+    // cadran du jour
+    let a = (t - 0.25) * std::f32::consts::TAU;
+    let (cx, cy) = (ui.w - 13.0, 13.0);
+    let (dx, dy) = (-(a.cos()) * 8.0, -(a.sin()) * 8.0);
+    ui.rect(cx - 10.0, cy, 21.0, 1.0, hex(0x7e88a4, 0.7));
+    ui.rect(cx + dx.round() - 1.0, cy + dy.round() - 1.0, 3.0, 3.0, if dy < 0.0 { hex(0xffd76a, 1.0) } else { hex(0x7a5a2c, 0.8) });
+    ui.rect(cx - dx.round() - 1.0, cy - dy.round() - 1.0, 3.0, 3.0, if dy > 0.0 { hex(0xe8eefc, 1.0) } else { hex(0x4a5778, 0.6) });
+    if d < 0.02 || g.world.sky_light(g.pl.pos.x.floor() as i32, g.pl.pos.y as i32 + 1, g.pl.pos.z.floor() as i32) < 3 {
+        return;
+    }
+    let rel = (lvl as f64 - g.pl.pos.y) as f32;
+    if rel < -24.0 {
+        return;
+    }
+    let al = (d * 3.0).min(1.0);
+    ui.rect(x, y, 6.0, h, [0.06, 0.08, 0.15, 0.7 * al]);
+    let k = (0.5 + rel / 40.0).clamp(0.02, 1.0);
+    ui.grad(x + 1.0, y + 1.0 + (h - 2.0) * (1.0 - k), 4.0, (h - 2.0) * k, [0.50, 0.40, 0.95, al], [0.14, 0.09, 0.30, al]);
+    ui.rect(x - 3.0, y + h * 0.5, 12.0, 1.0, [1.0, 0.95, 0.8, al]);
+}
+fn death(ui: &mut Ui, g: &Game) -> bool {
+    let (w, h) = (ui.w, ui.h);
+    let cx = (w / 2.0).round();
+    ui.grad(0.0, 0.0, w, h, hex(0x1c0812, 0.75), hex(0x05070d, 0.9));
+    ui.text_k((cx - ui.width("Votre lumière s'éteint") * 1.0).round(), h * 0.3, "Votre lumière s'éteint", CREAM, 2.0, true);
+    ui.center(cx, h * 0.3 + 28.0, g.death, DIM);
+    ui.center(cx, h * 0.3 + 41.0, "Vos affaires vous attendent là où vous êtes tombé.", DIM);
+    ui.button(cx - 60.0, h * 0.6, 120.0, 20.0, "Rallumer", true)
 }
 pub fn hotbar(ui: &mut Ui, g: &Game, cx: f32, y: f32) {
     let x0 = cx - 9.0 * 20.0 / 2.0;

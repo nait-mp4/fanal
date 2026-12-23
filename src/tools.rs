@@ -5,7 +5,9 @@ use crate::game::{Game, Meta};
 use crate::gen::{seed_from, Biome, Gen, SEA};
 use crate::input::Input;
 use crate::render::{save_png, Renderer};
-use glam::DVec3;
+use crate::blocks::*;
+use crate::survie::Open;
+use glam::{DVec3, IVec3};
 use winit::keyboard::KeyCode;
 use std::path::Path;
 use std::time::Instant;
@@ -138,6 +140,46 @@ pub fn run(args: &[String]) -> i32 {
         let inp = Input::default();
         for _ in 0..90 {
             let f = a.tick(&mut r, &inp, 1.0 / 30.0, w, h);
+            r.draw(&f, w, h, None);
+        }
+        // mise en scène facultative : objets portés et panneau ouvert
+        let mut inp = inp;
+        if let Some(g) = &mut a.game {
+            if o.has("--objets") {
+                use crate::items::{self as it, Stack};
+                let l = [it::tool_id(1, 0), it::tool_id(2, 1), it::tool_id(1, 3), PL_AUBIER as u16, TORCHE as u16, MOELLON as u16, it::PAIN, it::L_CUIVRE, LANTERNE as u16, it::BATON, it::HOUILLE, it::ENCRE, it::BAIES];
+                for (i, k) in l.into_iter().enumerate() {
+                    g.inv[i] = Stack::new(k, if it::max_stack(k) == 1 { 1 } else { 5 + i as u16 * 4 });
+                }
+                g.inv[0].d = 40;
+                g.equipped = [Stack::new(it::MANTEAU_F + 1, 1), Stack::new(it::FANAL, 1)];
+                (g.hp, g.food) = (13.0, 15.0);
+            }
+            let p = IVec3::new(0, 0, 0);
+            match o.get("--ecran") {
+                Some("sac") => g.open = Some(Open::Bag),
+                Some("etabli") => g.open = Some(Open::Bench),
+                Some("coffre") => {
+                    g.chests.insert((0, 0, 0), vec![crate::items::Stack::new(crate::items::ECLAT, 3); 27]);
+                    g.open = Some(Open::Chest(p));
+                }
+                Some("four") => {
+                    use crate::items::{self as it, Stack};
+                    g.furnaces.insert((0, 0, 0), crate::survie::Furnace { s: [Stack::new(it::FER_BRUT, 9), Stack::new(it::HOUILLE, 4), Stack::new(it::L_CUIVRE, 2)], cook: 3.0, burn: 30.0, burn_max: 40.0 });
+                    g.open = Some(Open::Furnace(p));
+                }
+                Some("mort") => {
+                    g.hp = 0.0;
+                    g.death = "L'encre vous a emporté.";
+                }
+                _ => {}
+            }
+        }
+        if let Some(q) = o.nums("--souris") {
+            inp.mouse = (q[0] as f32, q[1] as f32);
+        }
+        for _ in 0..(o.nums("--duree").map_or(0.0, |d| d[0]) * 60.0) as u32 {
+            let f = a.tick(&mut r, &inp, 1.0 / 60.0, w, h);
             r.draw(&f, w, h, None);
         }
         r.wait();

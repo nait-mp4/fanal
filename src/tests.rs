@@ -2,6 +2,7 @@
 use crate::app::Screen;
 use crate::blocks::*;
 use crate::game::{list_worlds, Game};
+use crate::input::Input;
 use crate::items::Stack;
 use crate::tools::Bot;
 use glam::{DVec3, IVec3};
@@ -16,6 +17,7 @@ pub fn run(b: &mut Bot, name: &str) {
     b.a.set.radius = 5;
     match name {
         "base" => base(b),
+        "survie" => survie(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -130,4 +132,167 @@ fn base(b: &mut Bot) {
     b.check("la planche a survécu au rechargement", id(s) == PL_AUBIER);
     let d = (b.g().pl.pos - pos).length();
     b.check(&format!("le joueur reprend sa place (écart {d:.3})"), d < 0.1);
+}
+
+/// Première journée : récolte à mains nues, outils, fourneau, coffre, nourriture, encre, sommeil, mort.
+fn survie(b: &mut Bot) {
+    use crate::items::{self as it, count};
+    use crate::survie::Open;
+    let g = Game::create("Essai survie", "fanal", false, 5);
+    b.a.play(g);
+    b.load();
+    let vide = b.g().inv.iter().all(|s| s.empty());
+    b.check("on part les mains vides", vide);
+    let p = arena(b, 9);
+    // un tronc à portée, cassé à la main
+    let t = p + IVec3::new(0, 1, -2);
+    for i in 0..4 {
+        b.g().world.set(t.x + i, t.y, t.z, TRONC_AUBIER as u16);
+    }
+    for i in 0..4 {
+        b.look_at(c(t + IVec3::new(i, 0, 0)));
+        b.mouse(true, 3.2);
+    }
+    b.hold(&[K::KeyW], 0.6);
+    b.look_at(c(t));
+    b.hold(&[K::KeyW], 0.7);
+    b.hold(&[], 0.8);
+    let n = count(&b.g().inv, &|i| i == TRONC_AUBIER as u16);
+    b.check(&format!("troncs récoltés à la main et ramassés : {n}/4"), n == 4);
+    let mk = |b: &mut Bot, out: u16, times: usize, bench: bool| -> bool {
+        let r = it::recipes().iter().find(|r| r.out.id == out).unwrap();
+        let g = b.g();
+        (0..times).all(|_| {
+            if r.bench && !bench || !it::can_craft(&g.inv, r) {
+                return false;
+            }
+            let s = it::craft(&mut g.inv, r);
+            it::give(&mut g.inv, s).empty()
+        })
+    };
+    let ok = mk(b, PL_AUBIER as u16, 4, false) && mk(b, it::BATON, 1, false) && mk(b, ETABLI as u16, 1, false) && mk(b, it::tool_id(0, 0), 1, false);
+    b.check("planches, bâtons, établi, pioche en bois", ok);
+    let bench_only = !mk(b, it::tool_id(1, 0), 1, false);
+    b.check("la pioche en pierre demande un établi", bench_only);
+    // la pioche va dans la main, casse la roche plus vite et la récolte
+    let i = b.g().inv.iter().position(|s| s.id == it::tool_id(0, 0)).unwrap();
+    b.g().inv.swap(0, i);
+    b.press(K::Digit1);
+    let me = b.g().pl.pos.floor().as_ivec3();
+    let r = me + IVec3::new(0, 1, -2);
+    let mut time = vec![];
+    for k in 0..12 {
+        b.g().world.set(r.x, r.y, r.z, ROCHE as u16);
+        b.look_at(c(r));
+        let mut f = 0;
+        let mut i = Input { lmb: true, lmb_p: true, ..Default::default() };
+        while b.g().world.get(r.x, r.y, r.z) != 0 && f < 600 {
+            b.tick(&mut i);
+            f += 1;
+        }
+        b.tick(&mut Input::default());
+        if k == 0 { time.push(f as f32 / 60.0); }
+    }
+    b.hold(&[K::KeyW], 0.6);
+    b.hold(&[], 0.8);
+    let n = count(&b.g().inv, &|i| i == MOELLON as u16);
+    b.check(&format!("12 roches minées ({:.1} s pièce), {n} moellons", time[0]), n >= 11 && time[0] < 2.5);
+    let used = b.g().inv[0].d;
+    b.check(&format!("la pioche s'use ({used})"), used == 12);
+    let ok = mk(b, it::tool_id(1, 0), 1, true) && mk(b, FOURNEAU as u16, 1, true);
+    b.check("pioche en pierre et fourneau à l'établi", ok);
+    // fourneau
+    let f = b.g().pl.pos.floor().as_ivec3() + IVec3::new(2, 0, 0);
+    b.g().world.set(f.x, f.y, f.z, FOURNEAU as u16);
+    b.hold(&[], 0.1);
+    b.look_at(c(f));
+    b.hold(&[], 0.05);
+    b.mouse(false, 0.03);
+    let o = b.g().open;
+    b.check("clic droit ouvre le fourneau", o == Some(Open::Furnace(f)));
+    let fu = b.g().furnaces.get_mut(&(f.x, f.y, f.z)).unwrap();
+    fu.s = [Stack::new(it::CUIVRE_BRUT, 2), Stack::new(it::HOUILLE, 1), Stack::default()];
+    b.press(K::KeyE);
+    b.hold(&[], 12.5);
+    let fu = b.g().furnaces[&(f.x, f.y, f.z)].clone();
+    let lit = meta(b.g().world.get(f.x, f.y, f.z)) & 8 != 0;
+    b.check(&format!("2 cuivres fondus en 12 s ({:?}), foyer allumé : {lit}", fu.s[2]), fu.s[2] == Stack::new(it::L_CUIVRE, 2) && lit);
+    // nourriture
+    b.g().food = 10.0;
+    b.g().inv[1] = Stack::new(it::PAIN, 2);
+    b.press(K::Digit2);
+    b.g().pl.pitch = 1.2;
+    b.mouse(false, 1.3);
+    let fd = b.g().food;
+    b.check(&format!("manger du pain : faim {fd:.1}"), fd > 15.0);
+    // chute
+    b.g().hp = 20.0;
+    b.g().pl.pos.y += 9.0;
+    b.g().pl.prev = b.g().pl.pos;
+    b.g().pl.peak = b.g().pl.pos.y;
+    b.hold(&[], 1.6);
+    let hp = b.g().hp;
+    b.check(&format!("chute de 9 blocs : santé {hp}"), (13.0..=15.0).contains(&hp));
+    // encre : blesse à découvert, une torche protège
+    b.g().world.set(f.x, f.y, f.z, 0);
+    b.g().hp = 20.0;
+    b.g().time = env_time(1, 23.0);
+    let lvl = crate::env::ink(b.g().time).0;
+    let y = b.g().pl.pos.y;
+    b.hold(&[], 9.0);
+    let hp = b.g().hp;
+    b.check(&format!("encre (niveau {lvl:.0}, joueur {y:.0}) : santé {hp}"), (y as f32) < lvl && hp < 19.0);
+    let q = b.g().pl.pos.floor().as_ivec3() + IVec3::new(1, 0, 1);
+    b.g().world.set(q.x, q.y, q.z, TORCHE as u16);
+    b.g().hp = 15.0;
+    b.g().food = 10.0;
+    b.hold(&[], 8.0);
+    let hp = b.g().hp;
+    b.check(&format!("près d'une torche, l'encre ne blesse plus ({hp})"), hp >= 15.0);
+    // dormir
+    let q = b.g().pl.pos.floor().as_ivec3() + IVec3::new(-1, 0, 0);
+    b.g().world.set(q.x, q.y, q.z, COUCHE as u16);
+    b.hold(&[], 0.1);
+    b.look_at(c(q) - DVec3::Y * 0.3);
+    b.hold(&[], 0.05);
+    b.mouse(false, 0.03);
+    b.hold(&[], 3.4);
+    let (d, t) = (crate::env::day(b.g().time), crate::env::tod(b.g().time));
+    b.check(&format!("dormir mène au matin (jour {d}, {:.1} h)", t * 24.0), d == 2 && (0.25..0.30).contains(&t));
+    // mort et renaissance, affaires au sol
+    let n0 = b.g().inv.iter().filter(|s| !s.empty()).count();
+    b.g().hurt(99.0, None, "essai");
+    b.hold(&[], 0.5);
+    let (e, dr) = (b.g().inv.iter().all(|s| s.empty()), b.g().drops.len());
+    b.check(&format!("à la mort, {dr} piles tombent au sol ({n0} portées)"), e && dr >= n0);
+    let s = (b.h as f32 / 270.0).min(b.w as f32 / 440.0).floor().max(1.0);
+    b.click_ui((b.w as f32 / s / 2.0).round(), b.h as f32 / s * 0.6 + 8.0);
+    b.load();
+    let hp = b.g().hp;
+    b.check("« Rallumer » fait renaître", hp > 19.0);
+    // coffre : contenu conservé après rechargement
+    let q = b.g().pl.pos.floor().as_ivec3() + IVec3::new(0, 0, 2);
+    b.g().world.set(q.x, q.y, q.z, COFFRE as u16);
+    b.g().chests.insert((q.x, q.y, q.z), vec![Stack::new(it::ECLAT, 7); 27]);
+    b.g().save();
+    b.a.game = None;
+    let (dir, m) = list_worlds().into_iter().find(|w| w.1.name == "Essai survie").unwrap();
+    b.a.play(Game::open(Some(dir), m, 5));
+    b.load();
+    let ok = b.g().chests.get(&(q.x, q.y, q.z)).map_or(false, |c| c[26] == Stack::new(it::ECLAT, 7)) && id(b.g().world.get(q.x, q.y, q.z)) == COFFRE;
+    b.check("le coffre garde son contenu après rechargement", ok);
+    // eau : une source s'écoule puis se retire
+    let p = arena(b, 9);
+    let q = p + IVec3::new(4, 0, 0);
+    b.g().put(q, EAU as u16);
+    b.hold(&[], 2.5);
+    let w = b.g().world.get(q.x + 3, q.y, q.z);
+    b.check(&format!("l'eau s'étale (niveau {} à 3 blocs)", meta(w)), id(w) == EAU && meta(w) == 3);
+    b.g().put(q, 0);
+    b.hold(&[], 4.0);
+    let w = b.g().world.get(q.x + 3, q.y, q.z);
+    b.check("sans source, elle se retire", w == 0);
+}
+fn env_time(day: u32, h: f64) -> f64 {
+    (day as f64 - 1.0 + h / 24.0) * crate::env::DAY
 }

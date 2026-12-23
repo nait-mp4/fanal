@@ -9,9 +9,10 @@ use crate::noise::Rng;
 use crate::player::*;
 use crate::render::{Camera, EInst, Frame, Renderer, EV};
 use crate::save::{root, Store};
+use crate::survie::*;
 use crate::world::World;
 use glam::{DVec3, IVec3, Mat4, Vec3, Vec4};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use winit::keyboard::KeyCode as K;
@@ -32,12 +33,22 @@ pub struct Meta {
     pub fresh: bool,
     pub version: String,
     pub played: f64,
+    pub hp: f32,
+    pub food: f32,
+    pub equipped: [Stack; 2],
+    pub drops: Vec<Drop>,
+    pub chests: Vec<((i32, i32, i32), Vec<Stack>)>,
+    pub furnaces: Vec<((i32, i32, i32), Furnace)>,
+    pub dusk_day: u32,
+    pub deaths: u32,
+    pub lit: bool,
 }
 impl Default for Meta {
     fn default() -> Self {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
-            spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0,
+            spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true,
         }
     }
 }
@@ -82,6 +93,33 @@ pub struct Game {
     pub ready: bool,
     pub freeze_time: bool,
     pub shape_t: f32,
+    pub sfx: Vec<(Sfx, Option<DVec3>, f32)>,
+    pub flow: FxHashSet<IVec3>,
+    pub drops: Vec<Drop>,
+    pub picked: Vec<(Stack, f32)>,
+    pub chests: FxHashMap<(i32, i32, i32), Vec<Stack>>,
+    pub furnaces: FxHashMap<(i32, i32, i32), Furnace>,
+    pub hp: f32,
+    pub food: f32,
+    pub food_use: f32,
+    pub regen: f32,
+    pub air: f32,
+    pub ink_t: f32,
+    pub inv_t: f32,
+    pub flash: f32,
+    pub kick: f32,
+    pub equipped: [Stack; 2],
+    pub lit: bool,
+    pub open: Option<Open>,
+    pub sleeping: Option<f32>,
+    pub eating: f32,
+    pub decay: Vec<IVec3>,
+    pub death: &'static str,
+    pub deaths: u32,
+    pub dusk_day: u32,
+    tick_t: f32,
+    dig_t: f32,
+    flow_t: f32,
 }
 
 pub fn slug(n: &str) -> String {
@@ -140,7 +178,10 @@ impl Game {
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
             parts: vec![], breaking: None, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
-            expo: 1.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0, meta,
+            expo: 1.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
+            sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
+            hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
+            open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0, meta,
         }
     }
     pub fn save(&mut self) {
@@ -151,6 +192,19 @@ impl Game {
         self.meta.pitch = self.pl.pitch;
         self.meta.inv = self.inv.clone();
         self.meta.sel = self.sel;
+        self.meta.hp = self.hp;
+        self.meta.food = self.food;
+        self.meta.equipped = self.equipped;
+        self.meta.lit = self.lit;
+        self.meta.drops = self.drops.clone();
+        self.meta.chests = self.chests.iter().map(|(k, v)| (*k, v.clone())).collect();
+        self.meta.furnaces = self.furnaces.iter().map(|(k, v)| (*k, v.clone())).collect();
+        self.meta.dusk_day = self.dusk_day;
+        self.meta.deaths = self.deaths;
+        if self.hp <= 0.0 {
+            // mort au moment de quitter : on reprendra au point de retour
+            self.meta.pos = self.meta.spawn;
+        }
         self.meta.version = env!("CARGO_PKG_VERSION").into();
         if let Some(d) = &self.dir {
             let tmp = d.join("monde.tmp");
@@ -166,7 +220,8 @@ impl Game {
         self.inv[self.sel]
     }
     pub fn glow(&self) -> Glow {
-        Glow::default()
+        let r = if !self.lit { 0.0 } else { match self.equipped[1].id { items::FANAL => 10.0, items::GRAND_FANAL => 16.0, _ => 0.0 } };
+        Glow { pos: self.pl.pos + DVec3::Y * 1.1, r }
     }
     pub fn say(&mut self, t: impl Into<String>) {
         self.toast.push((t.into(), 3.5));
@@ -196,8 +251,8 @@ impl Game {
             self.save();
         }
         let empty = Input::default();
-        let playing = inp.is_some();
-        let inp = inp.unwrap_or(&empty);
+        let playing = inp.is_some() && self.hp > 0.0 && self.sleeping.is_none();
+        let inp = if playing { inp.unwrap() } else { &empty };
         self.pl.yaw = (self.pl.yaw - inp.look.0 * sens).rem_euclid(std::f32::consts::TAU);
         self.pl.pitch = (self.pl.pitch - inp.look.1 * sens).clamp(-1.553, 1.553);
         for (i, k) in [K::Digit1, K::Digit2, K::Digit3, K::Digit4, K::Digit5, K::Digit6, K::Digit7, K::Digit8, K::Digit9].into_iter().enumerate() {
@@ -213,6 +268,18 @@ impl Game {
             self.shape = (self.shape + d) % 8;
             self.shape_t = 1.6;
         }
+        if inp.hit(K::KeyL) {
+            if self.equipped[1].empty() {
+                self.say("Aucun fanal équipé.");
+            } else {
+                self.lit = !self.lit;
+                self.sound(Sfx::Lamp, None, 0.7);
+            }
+        }
+        if inp.hit(K::KeyG) {
+            let s = self.inv[self.sel].take(if inp.down(K::ControlLeft) { 64 } else { 1 });
+            self.throw(s);
+        }
         self.shape_t -= dt;
         if inp.hit(K::KeyF) && self.pl.can_fly {
             self.pl.fly = !self.pl.fly;
@@ -221,7 +288,7 @@ impl Game {
         let ax = |a: K, b: K| inp.down(a) as i32 as f32 - inp.down(b) as i32 as f32;
         let mut w = Wish {
             fwd: ax(K::KeyW, K::KeyS), side: ax(K::KeyD, K::KeyA), jump: inp.down(K::Space), jump_edge: inp.hit(K::Space),
-            sneak: inp.down(K::ShiftLeft), sprint: inp.down(K::ControlLeft),
+            sneak: inp.down(K::ShiftLeft), sprint: inp.down(K::ControlLeft) && (self.food > 4.0 || self.meta.creative),
         };
         self.acc += dt.min(0.1);
         let g = self.glow();
@@ -233,7 +300,20 @@ impl Game {
             w.jump_edge = false;
         }
         self.alpha = self.acc / DT;
-        self.pl.events.clear();
+        self.survive(dt);
+        self.sleep_step(dt);
+        self.drops_step(dt);
+        self.furnaces_step(dt);
+        self.flow_t += dt;
+        if self.flow_t > 0.2 {
+            self.flow_t = 0.0;
+            self.flow_step();
+        }
+        self.tick_t += dt;
+        if self.tick_t > 0.1 {
+            self.tick_t = 0.0;
+            self.random_ticks();
+        }
         if self.pl.pos.y < -20.0 {
             self.pl.pos = DVec3::from(self.meta.spawn);
             self.pl.vel = Vec3::ZERO;
@@ -301,9 +381,14 @@ impl Game {
                     Some((q, v)) if q == p => v,
                     _ => 0.0,
                 };
-                let k = if self.meta.creative { 1.0 } else if hard < 0.0 { 0.0 } else { dt / (hard * 1.3).max(0.05) };
+                let k = if self.meta.creative { 1.0 } else if hard < 0.0 { 0.0 } else { dt * self.mine_speed(s).0 / hard.max(0.04) };
                 if self.rng.f() < dt * 14.0 {
                     self.chips(p, s, 1, Some((at, n)));
+                }
+                self.dig_t -= dt;
+                if self.dig_t < 0.0 && k < 1.0 {
+                    self.dig_t = 0.23;
+                    self.sound(Sfx::Dig(blocks::def(s).snd), Some(p.as_dvec3() + DVec3::splat(0.5)), 0.45);
                 }
                 if prog + k >= 1.0 {
                     self.break_block(p, s);
@@ -315,6 +400,7 @@ impl Game {
             } else {
                 self.breaking = None;
                 if inp.lmb_p {
+                    self.sound(Sfx::Swing, None, 0.35);
                     self.swing = 1.0;
                 }
             }
@@ -322,10 +408,25 @@ impl Game {
             self.breaking = None;
         }
         // poser : répétition au maintien
+        if inp.rmb_p && self.pl.sneak <= 0.5 {
+            if let Some((p, s, ..)) = target {
+                if self.activate(p, s) {
+                    self.cool = 0.3;
+                    self.swing = 1.0;
+                    return;
+                }
+            }
+        }
+        if inp.rmb && self.use_item(target.map(|t| (t.0, t.1)), inp.rmb_p, dt) {
+            return;
+        }
+        if !inp.rmb {
+            self.eating = 0.0;
+        }
         if inp.rmb && (inp.rmb_p || self.cool <= 0.0) {
             if let Some((p, s, at, n)) = target {
                 self.cool = 0.2;
-                if self.place(p, s, at, n) {
+                if self.place(p, s, at, n, inp.rmb_p) {
                     self.swing = 1.0;
                 }
             }
@@ -333,12 +434,15 @@ impl Game {
     }
     pub fn break_block(&mut self, p: IVec3, s: State) {
         self.chips(p, s, 22, None);
-        let wet = DIRS.iter().any(|d| d.y >= 0 && id(self.world.get(p.x + d.x, p.y + d.y, p.z + d.z)) == EAU);
-        self.world.set(p.x, p.y, p.z, if wet { EAU as u16 } else { 0 });
+        self.put(p, 0);
+        self.sound(Sfx::Break(blocks::def(s).snd), Some(p.as_dvec3() + DVec3::splat(0.5)), 0.8);
         if id(s) == PORTE {
             let o = if meta(s) & 1 == 1 { -1 } else { 1 };
             if id(self.world.get(p.x, p.y + o, p.z)) == PORTE {
-                self.world.set(p.x, p.y + o, p.z, 0);
+                self.put(p + IVec3::Y * o, 0);
+                if o < 0 && !self.meta.creative {
+                    self.spill(p.as_dvec3() + DVec3::splat(0.5), Stack::new(PORTE as u16, 1));
+                }
             }
         }
         // ce qui reposait dessus tombe
@@ -348,9 +452,14 @@ impl Game {
             self.break_block(up, u);
         }
         if !self.meta.creative {
-            for d in items::drops(s, 9, true, &mut || self.rng.f()) {
-                items::give(&mut self.inv, d);
+            let (_, right, tier) = self.mine_speed(s);
+            self.drop_block(p, s, tier, right);
+            if blocks::def(s).hard > 0.1 {
+                self.wear(1);
             }
+        }
+        if (TRONC_AUBIER..=TRONC_SAULE).contains(&id(s)) {
+            self.orphan_leaves(p);
         }
     }
     /// État à poser selon l'objet tenu, la face visée et le regard.
@@ -415,34 +524,20 @@ impl Game {
         }
         Some((q, st))
     }
-    fn place(&mut self, p: IVec3, s: State, at: Vec3, n: IVec3) -> bool {
-        // blocs actionnables
-        if !self.pl.sneak.gt(&0.5) {
-            match id(s) {
-                LANTERNE => {
-                    self.world.set(p.x, p.y, p.z, s ^ 0x100);
-                    return true;
-                }
-                PORTE => {
-                    let o = if meta(s) & 1 == 1 { -1 } else { 1 };
-                    self.world.set(p.x, p.y, p.z, s ^ 0x200);
-                    let t = self.world.get(p.x, p.y + o, p.z);
-                    if id(t) == PORTE {
-                        self.world.set(p.x, p.y + o, p.z, state(PORTE, meta(t) & !2 | meta(s ^ 0x200) & 2));
-                    }
-                    return true;
-                }
-                _ => {}
+    fn place(&mut self, p: IVec3, s: State, at: Vec3, n: IVec3, edge: bool) -> bool {
+        // blocs actionnables : une action par clic, pas de répétition
+        if self.pl.sneak <= 0.5 {
+            if !edge && matches!(id(s), LANTERNE | PORTE | ETABLI | FOURNEAU | COFFRE | COUCHE | COEUR) {
+                return false;
             }
         }
         let Some((q, st)) = self.placement(p, s, at, n) else { return false };
-        self.world.set(q.x, q.y, q.z, st);
+        self.put(q, st);
         if id(st) == PORTE {
-            self.world.set(q.x, q.y + 1, q.z, st | 0x100);
+            self.put(q + IVec3::Y, st | 0x100);
         }
-        if !self.meta.creative {
-            self.inv[self.sel].take(1);
-        }
+        self.sound(Sfx::Place(blocks::def(st).snd), Some(q.as_dvec3() + DVec3::splat(0.5)), 0.7);
+        self.spend();
         true
     }
 
@@ -502,7 +597,7 @@ impl Game {
         for p in &self.parts {
             let c = (p.pos - cam).as_vec3();
             let s = p.size * (p.life / p.max * 2.0).min(1.0);
-            let k = p.col.map(|v| (v.min(1.0).powf(1.0) * 255.0) as u8);
+            let k = p.col.map(|v| (v.min(1.0) * 255.0) as u8);
             let q = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(a, b)| EV {
                 p: (c + r * a * s + u * b * s).into(), n: [0, 127, 0, 0],
                 uv: [p.uv[0] + (a + 1.0) * 0.0625, p.uv[1] + (1.0 - b) * 0.0625], col: [k[0], k[1], k[2], 0], tex: p.tex,
@@ -514,6 +609,9 @@ impl Game {
     fn select_geo(&self, cam: DVec3, out: &mut Vec<EV>) {
         let Some(h) = &self.aim else { return };
         let o = (h.pos.as_dvec3() - cam).as_vec3();
+        if blocks::def(h.s).kind == Kind::Cross {
+            return;
+        }
         let mut bx = vec![];
         boxes(h.s, false, &mut bx);
         let e = 0.0011 * h.t.max(1.2);
@@ -553,7 +651,7 @@ impl Game {
         let (s, c) = self.pl.yaw.sin_cos();
         let side = (b * 1.0).sin() * 0.035 * a;
         pos += DVec3::new((c * side) as f64, (-(b * 1.0).cos().abs() * 0.05 * a) as f64, (-s * side) as f64);
-        Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: self.pl.tilt + (b).sin() * 0.0022 * a, fov: (fov + 7.0 * self.fov_kick).to_radians() }
+        Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: self.kick + self.pl.tilt + (b).sin() * 0.0022 * a, fov: (fov + 7.0 * self.fov_kick).to_radians() }
     }
 
     pub fn frame(&mut self, r: &mut Renderer, fov: f32, show_hand: bool) -> Frame {
@@ -593,19 +691,48 @@ impl Game {
         let mut parts = vec![];
         self.select_geo(cp, &mut parts);
         self.part_geo(cp, &mut parts);
+        let mut ents = vec![];
+        self.drop_geo(r, cp, &mut ents);
         let mut view_ents = vec![];
         if show_hand {
             self.hand(r, &cam, &mut view_ents);
         }
         let (lvl, dens) = env::ink(self.time);
+        let gl = self.glow();
+        let lantern = (gl.r > 0.0).then(|| {
+            let k = 0.94 + 0.06 * (self.clock * 9.0).sin() * (self.clock * 5.3).cos();
+            ((gl.pos - cp).as_vec3(), gl.r, if gl.r > 12.0 { Vec3::new(1.75, 1.6, 1.25) } else { Vec3::new(1.6, 1.08, 0.58) } * k)
+        });
         let eb = cp.floor().as_ivec3();
         let open = self.world.sky_light(eb.x, eb.y, eb.z) as f32 / 15.0;
         Frame {
-            time: self.clock, sky: env::sky(self.time), lantern: None,
+            time: self.clock, sky: env::sky(self.time), lantern,
             lamps: self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w)).collect(),
-            underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, open, 0.0), hurt: 0.0,
-            far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents: vec![], view_ents, parts, ui: vec![], cam,
+            underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, open, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
+            far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents, view_ents, parts, ui: vec![], cam,
         }
+    }
+    fn drop_geo(&self, r: &Renderer, cam: DVec3, out: &mut Vec<(usize, EInst)>) {
+        for d in &self.drops {
+            let p = DVec3::from(d.p);
+            let rel = (p - cam).as_vec3();
+            if rel.length() > 60.0 {
+                continue;
+            }
+            let Some(&m) = r.item_models.get(&(d.s.id as u32)) else { continue };
+            let k = if d.s.id < 256 && !matches!(blocks::def(d.s.id).kind, Kind::Cross | Kind::Torch | Kind::Ladder) { 0.26 } else { 0.40 };
+            let y = 0.24 + 0.05 * (d.age * 2.4).sin();
+            for i in 0..(1 + (d.s.n > 1) as u32 + (d.s.n > 20) as u32) {
+                let o = Vec3::new(0.09 * i as f32, 0.07 * i as f32, -0.06 * i as f32);
+                let w = Mat4::from_translation(rel + Vec3::Y * y + o) * Mat4::from_rotation_y(d.age * 1.3 + i as f32 * 0.3) * Mat4::from_scale(Vec3::splat(k));
+                out.push((m, self.inst(w, p + DVec3::Y * 0.3, Vec4::ZERO)));
+            }
+        }
+    }
+    /// Étincelle ou goutte de couleur unie.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spark(&mut self, pos: DVec3, vel: Vec3, col: [f32; 3], size: f32, life: f32, grav: f32, glow: bool) {
+        self.parts.push(Particle { pos, vel, life, max: life, size, tex: if glow { models::LUM } else { models::FLAT }, uv: [0.0; 2], col, grav });
     }
     /// Objet tenu, avec balancement, coup et changement d'arme.
     fn hand(&self, r: &Renderer, cam: &Camera, out: &mut Vec<(usize, EInst)>) {
