@@ -88,7 +88,10 @@ fn fog_apply(c: vec3f, rel: vec3f) -> vec3f {
   if (abs(dy) > 1e-4) { hz *= (1.0 - exp(-clamp(dist * dy, -30.0, 30.0))) / dy; } else { hz *= dist; }
   let f = 1.0 - exp(-g.fog.w * max(hz, 0.0));
   let dd = normalize(vec3f(d.x, max(d.y, 0.02), d.z));
-  return mix(c, sky_base(dd) * g.fog.rgb, clamp(f, 0.0, 1.0));
+  // sous terre, la brume n'a pas de ciel à refléter : elle s'éteint avec la distance
+  let cave = vec3f(0.0085, 0.0165, 0.0235) + vec3f(0.006, 0.014, 0.016) * smoothstep(0.3, -0.6, d.y);
+  let fc = mix(cave, sky_base(dd) * g.fog.rgb, g.ink.z);
+  return mix(c, fc, clamp(max(f, (1.0 - exp(-max(dist - 6.0, 0.0) * 0.017)) * (1.0 - g.ink.z)), 0.0, 1.0));
 }
 const NRM = array<vec3f, 16>(
   vec3f(1, 0, 0), vec3f(-1, 0, 0), vec3f(0, 1, 0), vec3f(0, -1, 0), vec3f(0, 0, 1), vec3f(0, 0, -1), vec3f(0, 1, 0), vec3f(0, 1, 0),

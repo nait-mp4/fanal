@@ -19,6 +19,7 @@ pub struct Meteo {
     pub snow: f32,
     pub storm: f32,
     pub wet: f32,
+    pub cover: f32,
     pub flash: f32,
     /// impose un temps (captures et tests) : intensité 0..1
     pub force: Option<f32>,
@@ -92,6 +93,7 @@ impl Game {
         y.storm += (smooth(0.80, 0.98, k) * (1.0 - n) * !dry as u8 as f32 - y.storm) * q;
         let up = y.rain * dt * 0.10 - (1.0 - y.rain) * dt * 0.012;
         y.wet = if y.force.is_some() { y.rain } else { (y.wet + up).clamp(0.0, 1.0) };
+        y.cover = if y.force.is_some() { n } else { (y.cover + y.snow * dt * 0.022 - (1.0 - y.snow) * dt * if cold { 0.004 } else { 0.05 }).clamp(0.0, 1.0) };
         y.flash = (y.flash - dt * 3.2).max(0.0);
         if let Some(b) = &mut y.bolt {
             b.2 -= dt;

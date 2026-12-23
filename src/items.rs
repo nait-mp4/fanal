@@ -60,7 +60,7 @@ pub fn armor(i: u16) -> f32 {
 /// Temps de combustion en secondes.
 pub fn fuel(i: u16) -> f32 {
     match i {
-        HOUILLE => 80.0, BATON => 5.0, ECLAT => 160.0,
+        HOUILLE => 80.0, x if x == b::MAGMA as u16 => 240.0, BATON => 5.0, ECLAT => 160.0,
         x if (b::TRONC_AUBIER as u16..=b::TRONC_SAULE as u16).contains(&x) => 18.0,
         x if (b::PL_AUBIER as u16..=b::PL_SAULE as u16).contains(&x) => 12.0,
         _ => 0.0,
@@ -286,6 +286,7 @@ pub fn drops(s: b::State, tier: u8, right_tool: bool, rnd: &mut dyn FnMut() -> f
         }
         b::BLE => if b::meta(s) & 3 == 3 { vec![Stack::new(EPI, 1 + (rnd() * 2.0) as u16), Stack::new(GRAINES, 1 + (rnd() * 2.0) as u16)] } else { one(GRAINES) },
         b::PORTE => if b::meta(s) & 1 == 0 { one(i as u16) } else { vec![] },
+        b::LIANE => if rnd() < 0.3 { one(LUEUR) } else { one(i as u16) },
         b::EAU | b::BRAISE | b::SOCLE | b::FOYER | b::AIR => vec![],
         _ => one(i as u16),
     }
@@ -343,7 +344,7 @@ pub fn pixel(i: u16) -> Option<impl Fn(i32, i32) -> Option<[u8; 3]>> {
     })
 }
 pub fn all() -> Vec<u16> {
-    let mut v: Vec<u16> = (1..=b::COEUR_AUBE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER, b::BRAISE].contains(&(*i as u8))).collect();
+    let mut v: Vec<u16> = (1..=b::STALAGMITE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER, b::BRAISE].contains(&(*i as u8))).collect();
     v.extend(BATON..=DARD);
     v.extend(FANAL..=LANCE);
     v.extend(OUTILS..OUTILS + 20);

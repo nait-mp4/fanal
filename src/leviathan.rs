@@ -204,7 +204,8 @@ impl Game {
         let floor = [l.p, ahead].iter().map(|q| self.world.gen.surf(q.x.floor() as i32, q.z.floor() as i32).h.max(crate::gen::SEA as f32)).fold(0.0, f32::max) as f64;
         let n = self.organs();
         let rage = (5 - n.min(5)) as f32;
-        let (mut want, mut agil) = (dir, 1.5);
+        let mut want;
+        let mut agil = 1.5;
         let mut speed = 15.0;
         let mut jaw = 0.08 + 0.05 * (l.age * 1.7).sin();
         match l.st {

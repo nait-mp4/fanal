@@ -30,6 +30,7 @@ ids! {
     CHAMPI_PETIT=57, ALGUE=58, CORAIL=59, BUISSON_SEC=60, AIGUILLON=61, FOUGERE=62, BRIQUE_ANC=63,
     CRISTAL=64, LABOUR=65, BLE=66, COEUR=67, SOCLE=68, FOYER=69, GRAVEE=70,
     POUSSE_AUBIER=71, POUSSE_CUIVRE=72, POUSSE_PIN=73, POUSSE_SAULE=74, BRAISE=75, COEUR_AUBE=76,
+    LIANE=77, MOUSSE=78, MAGMA=79, AMETHE=80, STALACTITE=81, STALAGMITE=82,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -102,7 +103,7 @@ pub mod tx {
         PORTE_B=63, PORTE_H=64, ECHELLE=65, VOILE=66, OMBRE=67, HERBES=68, FLEUR_A=69, FLEUR_B=70,
         FLEUR_C=71, BUISSON=72, BUISSON_B=73, ROSEAU=74, CHAMPI_P=75, ALGUE=76, CORAIL=77, SEC=78,
         AIG_C=79, AIG_H=80, FOUGERE=81, BRIQUE_ANC=82, CRISTAL=83, LABOUR=84, BLE=85, COEUR=89, SOCLE=90,
-        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, BRAISE=109, AUBE=110, COUNT=111,
+        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, BRAISE=109, AUBE=110, LIANE=111, MOUSSE_H=112, MOUSSE_C=113, MAGMA=114, AMETHE=115, STALAC=116, STALAG=117, COUNT=118,
     }
 }
 
@@ -238,6 +239,12 @@ fn build() -> Vec<Block> {
     }
     set(BRAISE, Block { light: [14, 12, 7], ..cross("Braise de lueur", tx::BRAISE) });
     set(COEUR_AUBE, Block { light: [15, 13, 10], ..cube("Cœur d'aube", all(tx::AUBE), 1.0, None, 0, Magic) });
+    set(LIANE, Block { light: [9, 7, 3], ..cross("Liane luisante", tx::LIANE) });
+    set(MOUSSE, cube("Mousse des profondeurs", [tx::MOUSSE_C, tx::MOUSSE_C, tx::MOUSSE_H, tx::ARDOISE, tx::MOUSSE_C, tx::MOUSSE_C], 0.8, None, 0, Grass));
+    set(MAGMA, Block { light: [13, 5, 1], ..cube("Roche ardente", all(tx::MAGMA), 1.6, Pick, 1, Stone) });
+    set(AMETHE, Block { light: [1, 1, 3], ..cube("Améthe", all(tx::AMETHE), 1.2, Pick, 1, Glass) });
+    set(STALACTITE, Block { snd: Stone, ..cross("Stalactite", tx::STALAC) });
+    set(STALAGMITE, Block { snd: Stone, ..cross("Stalagmite", tx::STALAG) });
     v
 }
 

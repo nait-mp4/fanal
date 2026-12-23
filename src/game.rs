@@ -110,6 +110,9 @@ pub struct Game {
     pub near_lamps: Vec<Vec4>,
     lamp_t: f32,
     pub expo: f32,
+    /// ouverture sur le ciel, adoucie : règle la brume des grottes
+    pub open_s: f32,
+    pub burn_t: f32,
     pub autosave: f32,
     pub toast: Vec<(String, f32)>,
     pub fov_kick: f32,
@@ -229,7 +232,7 @@ impl Game {
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
             parts: vec![], breaking: None, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
-            expo: 1.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
+            expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
             open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0,
@@ -434,6 +437,7 @@ impl Game {
         let day = (env::sky(self.time).amb.y / 0.62).clamp(0.0, 1.0);
         let lum = (sk * sk * day).max(self.world.block_light(e.x, e.y, e.z) as f32 / 15.0 * 0.45);
         let want = 1.28 + 1.5 * (1.0 - lum.sqrt()).powf(1.6);
+        self.open_s += ((sk * 3.0).min(1.0) - self.open_s) * (dt * 1.2).min(1.0);
         self.expo += (want - self.expo) * (dt * 1.4).min(1.0);
     }
 
@@ -575,7 +579,9 @@ impl Game {
         // ce qui reposait dessus tombe
         let up = p + IVec3::Y;
         let u = self.world.get(up.x, up.y, up.z);
-        if matches!(blocks::def(u).kind, Kind::Cross | Kind::Crop) || (id(u) == TORCHE && meta(u) & 7 == 0) {
+        let q = self.world.get(p.x, p.y - 1, p.z);
+        if matches!(id(q), LIANE | STALACTITE) { self.break_block(p - IVec3::Y, q); }
+        if (matches!(blocks::def(u).kind, Kind::Cross | Kind::Crop) && !matches!(id(u), LIANE | STALACTITE)) || (id(u) == TORCHE && meta(u) & 7 == 0) {
             self.break_block(up, u);
         }
         if !self.meta.creative {
@@ -856,9 +862,9 @@ impl Game {
         let eb = cp.floor().as_ivec3();
         let open = self.world.sky_light(eb.x, eb.y, eb.z) as f32 / 15.0;
         Frame {
-            time: self.clock, sky, lantern, wx: self.wx(),
+            time: self.clock, sky, lantern, wx: self.wx(), frost: self.sky.cover,
             lamps: self.levi_lamps(cp).into_iter().chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
-            underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, open, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
+            underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, self.open_s, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
             beacons: self.beacons(cp),
             far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents, view_ents, parts, ui: vec![], cam,
         }

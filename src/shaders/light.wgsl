@@ -39,6 +39,14 @@ fn shade(m0: Mat, rel: vec3f, gn: vec3f) -> vec3f {
   // sous l'eau, la profondeur a déjà mangé la lumière du ciel : on la rend, teintée plus bas
   let uw = g.misc.z > 0.5 && wp.y < 72.95;
   let skyw = select(m.light.w, min(m.light.w + max(72.9 - wp.y, 0.0) / 15.0 * step(0.01, m.light.w + step(38.0, wp.y)), 1.0), uw);
+  // neige fraîche : elle gagne par plaques les faces tournées vers le ciel
+  if (g.extra.w > 0.01 && gn.y > 0.35) {
+    let q = floor(wp.xz * 16.0 + 0.01) / 16.0;
+    let sn = smoothstep(0.0, 0.10, g.extra.w * 1.25 - 0.62 * fbm(q * 0.55) - 0.40 * vnoise(q * 5.0)) * smoothstep(0.78, 0.95, m.light.w) * step(1.6, length(rel));
+    m.alb = mix(m.alb, vec3f(0.80, 0.84, 0.92) * (0.93 + 0.10 * vnoise(q * 16.0)), sn);
+    m.gloss = mix(m.gloss, 0.25, sn);
+    m.leaf *= 1.0 - sn;
+  }
   // sol mouillé : plus sombre, luisant, avec des flaques
   let soak = g.wx.z * smoothstep(0.72, 0.95, m.light.w) * (1.0 - m.leaf);
   var pud = 0.0;

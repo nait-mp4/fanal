@@ -255,6 +255,39 @@ pub fn run(args: &[String]) -> i32 {
             if let Some(k) = o.nums("--mouille") {
                 g.sky.wet = k[0] as f32;
             }
+            if let Some(k) = o.nums("--grotte") {
+                // n-ième plus vaste cavité alentour, regard vers le plus long dégagement
+                let (px, pz) = (g.pl.pos.x as i32, g.pl.pos.z as i32);
+                let w = &g.world;
+                let free = |x: i32, y: i32, z: i32| !crate::blocks::def(w.get(x, y, z)).solid && w.sky_light(x, y, z) < 2;
+                let mut v: Vec<(i32, IVec3, f32)> = vec![];
+                for x in (px - 90..px + 90).step_by(4) {
+                    for z in (pz - 90..pz + 90).step_by(4) {
+                        for y in 6..60 {
+                            if !w.loaded(x, z) || !free(x, y, z) || !free(x, y + 1, z) || free(x, y - 1, z) || crate::blocks::id(w.get(x, y, z)) == crate::blocks::EAU { continue; }
+                            let (mut sum, mut best) = (0, (0, 0.0f32));
+                            for i in 0..24 {
+                                let a = i as f32 * 0.2618;
+                                let n = (1..36).take_while(|d| free(x + (-a.sin() * *d as f32) as i32, y + 2, z + (-a.cos() * *d as f32) as i32)).count() as i32;
+                                sum += n;
+                                if n > best.0 { best = (n, a); }
+                            }
+                            v.push((sum, IVec3::new(x, y, z), best.1));
+                        }
+                    }
+                }
+                v.sort_by_key(|q| -q.0);
+                let mut keep: Vec<(i32, IVec3, f32)> = vec![];
+                for q in v { if keep.iter().all(|k| (k.1 - q.1).as_vec3().length() > 30.0) { keep.push(q); } }
+                println!("{} cavités, les plus vastes : {:?}", keep.len(), keep.iter().take(6).map(|q| (q.0, q.1)).collect::<Vec<_>>());
+                if let Some(q) = keep.get(k[0] as usize) {
+                    g.pl.pos = q.1.as_dvec3() + DVec3::new(0.5, 0.05, 0.5);
+                    g.pl.prev = g.pl.pos;
+                    g.pl.yaw = q.2;
+                    g.pl.pitch = -0.05;
+                    g.pl.fly = false;
+                }
+            }
             if let Some(k) = o.nums("--levi") {
                 // Léviathan : secondes déjà passées, lumières restantes
                 g.meta.levi = std::array::from_fn(|i| if (i as f64) < k.get(1).copied().unwrap_or(5.0) { crate::leviathan::VIE } else { 0.0 });
@@ -367,7 +400,7 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
     if let Some(t) = o.get("--test") {
-        let mut b = Bot { r, a, w: 640, h: 360, n: 0, fail: 0 };
+        let mut b = Bot { r, a, w: 640, h: 360, n: 0, fail: 0, k: 0, skim: false };
         crate::tests::run(&mut b, t);
         println!("{} vérifications, {} échec(s)", b.n, b.fail);
         return (b.fail > 0) as i32;
@@ -378,6 +411,8 @@ pub fn run(args: &[String]) -> i32 {
 
 /// Joueur automatique : passe par les mêmes entrées que la fenêtre.
 pub struct Bot {
+    pub k: u32,
+    pub skim: bool,
     pub r: std::mem::ManuallyDrop<Renderer>,
     pub a: App,
     pub w: u32,
@@ -396,7 +431,9 @@ impl Bot {
     }
     pub fn tick(&mut self, i: &mut Input) {
         let f = self.a.tick(&mut self.r, i, 1.0 / 60.0, self.w, self.h);
-        self.r.draw(&f, self.w, self.h, None);
+        self.k += 1;
+        // `skim` : longue attente, une image dessinée sur vingt
+        if !self.skim || self.k % 20 == 0 { self.r.draw(&f, self.w, self.h, None); }
         i.end();
     }
     pub fn load(&mut self) {

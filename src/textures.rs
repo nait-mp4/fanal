@@ -695,6 +695,49 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             let a = ((y as f32 - 15.5).atan2(x as f32 - 15.5) * 8.0).sin();
             px(if d < 0.1 { rgb(0xf26d85) } else { ramp(&[0x3a8570, 0x509f83, 0x74b998], 0.5 + 0.4 * a - 0.2 * d, x, y) }, 0.5 + 0.3 * a)
         }
+        tx::LIANE => {
+            let mut q = NONE;
+            let (fx, fy) = (x as f32 + 0.5, y as f32);
+            for (cx, len, ph) in [(8.0f32, 32.0f32, 0.0f32), (16.0, 32.0, 2.0), (23.5, 32.0, 4.1)] {
+                let c = cx + (fy * std::f32::consts::TAU / 32.0 + ph).sin() * 1.6;
+                if (fx - c).abs() < 0.9 && fy < len { q = px(ramp(&[0x1d5a44, 0x2f8a5c, 0x57b87a], 0.5, x, y), 0.4); }
+                for (by, s) in [(5.0 + ph * 1.5, 1.0f32), (16.0 + ph, -1.0), (26.0 - ph, 1.0)] {
+                    let d = ((fx - c - s * 2.4) / 2.0).hypot((fy - by) / 2.3);
+                    if d < 1.0 { q = Px { e: 0.55, ..px(ramp(&[0xe08a3a, 0xffc45a, 0xfff0b8], 1.0 - d, x, y), 0.6) }; }
+                    let l = ((fx - c + s * 2.6) / 2.6).hypot((fy - by - 3.0) / 1.2);
+                    if l < 1.0 { q = px(ramp(&[0x2f8a5c, 0x57b87a, 0x8fdc9a], 1.0 - l, x, y), 0.5); }
+                }
+            }
+            q
+        }
+        tx::MOUSSE_H | tx::MOUSSE_C => {
+            let f = fb(961, x, y, 5);
+            let edge = 9.0 + 5.0 * fb(963, x, 0, 6) + 3.0 * ((x * 7 % 5) as f32 / 5.0);
+            if t == tx::MOUSSE_C && y as f32 > edge { return paint(tx::ARDOISE, x, y); }
+            let g = px(ramp(&[0x123c42, 0x1c5e60, 0x2c8480, 0x52ac9c], f * 0.8 + nz * 0.35, x, y), f);
+            if r(965, x, y) > 0.985 { Px { e: 0.8, ..px(rgb(0xc8ffd0), 0.6) } } else { g }
+        }
+        tx::MAGMA => {
+            let (a, b, id) = vor(971, x, y, 4);
+            let k = b - a;
+            if k < 0.16 { Px { e: 1.0 - k * 2.0, ..px(ramp(&[0xffe08a, 0xff9a30, 0xe0481a], k * 6.0, x, y), 0.1) } }
+            else { Px { e: 0.05, ..px(ramp(&[0x1c1318, 0x33222a, 0x4d343a], unit(id) * 0.5 + nz * 0.4 + k * 0.3, x, y), 0.6 + unit(id) * 0.3) } }
+        }
+        tx::AMETHE => {
+            let (a, b, id) = vor(981, x, y, 5);
+            let k = b - a;
+            Px { e: 0.02 + 0.10 * unit(id) * (1.0 - a), s: 0.9, ..px(ramp(&[0x2a1a52, 0x47307f, 0x6a4db0, 0x9b82dc], if k < 0.05 { 0.85 } else { unit(id) * 0.6 + 0.2 * (1.0 - a) }, x, y), 0.4 + unit(id) * 0.5) }
+        }
+        tx::STALAC | tx::STALAG => {
+            let mut q = NONE;
+            let up = if t == tx::STALAC { y as f32 } else { 31.0 - y as f32 };
+            for (cx, len, w) in [(15.5f32, 31.0f32, 5.5f32), (6.5, 17.0, 3.2), (25.0, 21.0, 3.6)] {
+                let ww = w * (1.0 - up / len).max(0.0).powf(0.8) + 0.4 * ((up * 0.9).sin());
+                let d = x as f32 + 0.5 - cx;
+                if up < len && d.abs() < ww { q = px(ramp(&[0x3c4152, 0x5a6172, 0x808898, 0xa4acb8], 0.55 - d / ww.max(1.0) * 0.4 + nz * 0.3 - if (up as i32) % 6 == 0 { 0.15 } else { 0.0 }, x, y), 0.5); }
+            }
+            q
+        }
         tx::CRISTAL => {
             let mut q = NONE;
             for &(cx, len, lean, w) in &[(15.0f32, 27.0f32, 0.05f32, 3.6f32), (9.0, 17.0, -0.28, 2.8), (22.0, 20.0, 0.26, 3.0), (26.0, 10.0, 0.45, 2.0)] {

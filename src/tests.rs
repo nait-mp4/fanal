@@ -24,6 +24,8 @@ pub fn run(b: &mut Bot, name: &str) {
         "temps" => temps(b),
         "carnet" => carnet(b),
         "levi" => levi(b),
+        "partie" => partie(b),
+        "grotte" => grotte(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -816,6 +818,322 @@ fn levi(b: &mut Bot) {
     b.load();
     let s = b.g().world.get(q.x, q.y, q.z);
     b.check("posé, il protège 48 blocs, et cela survit au rechargement", !before && w1 && !w2 && kept && id(s) == COEUR_AUBE);
+}
+/// Le monde d'en dessous : quatre milieux, lianes qui tombent, roche ardente.
+fn grotte(b: &mut Bot) {
+    let mut g = Game::create("Essai grotte", "fanal", false, 5);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    let p = b.g().pl.pos.floor().as_ivec3();
+    // comptage dans le monde généré autour du départ
+    let kinds = [LIANE, MOUSSE, MAGMA, AMETHE, STALACTITE, STALAGMITE];
+    let mut n = [0u32; 6];
+    let mut lone = 0;
+    for x in -140..140 { for z in -140..140 {
+        if !b.g().world.loaded(p.x + x, p.z + z) { continue; }
+        for y in 4..64 {
+            let w = &b.g().world;
+            let q = id(w.get(p.x + x, y, p.z + z));
+            let Some(i) = kinds.iter().position(|k| *k == q) else { continue };
+            n[i] += 1;
+            let hang = |s: State| def(s).solid || matches!(id(s), LIANE | STALACTITE);
+            if i == 0 || i == 4 { lone += !hang(w.get(p.x + x, y + 1, p.z + z)) as u32; }
+            if i == 5 { lone += !def(w.get(p.x + x, y - 1, p.z + z)).solid as u32; }
+        }
+    } }
+    b.check(&format!("les quatre milieux existent autour du départ : {n:?}"), n.iter().all(|k| *k > 0));
+    b.check(&format!("rien ne pend ni ne pousse dans le vide ({lone})"), lone == 0);
+    // une liane tombe entière quand on casse son attache
+    let p = arena(b, 6);
+    let r = p + IVec3::new(0, 4, -2);
+    b.g().world.set(r.x, r.y, r.z, ROCHE as u16);
+    for k in 1..4 { b.g().world.set(r.x, r.y - k, r.z, LIANE as u16); }
+    b.hold(&[], 0.1);
+    let l = b.g().world.block_light(p.x, p.y + 1, p.z - 1);
+    b.check(&format!("la liane éclaire ({l})"), l >= 6);
+    let s = b.g().world.get(r.x, r.y, r.z);
+    b.g().break_block(r, s);
+    b.hold(&[], 0.4);
+    let left = (0..4).filter(|k| b.g().world.get(r.x, r.y - k, r.z) != 0).count();
+    b.check(&format!("sans attache, elle tombe ({left} restants)"), left == 0);
+    // roche ardente
+    for x in -2..=2 { for z in -2..=2 { b.g().world.set(p.x + x, p.y - 1, p.z + z, MAGMA as u16); } }
+    b.g().hp = 20.0;
+    b.g().food = 10.0;
+    b.hold(&[K::ShiftLeft], 3.0);
+    let a = b.g().hp;
+    b.hold(&[], 3.0);
+    let c1 = b.g().hp;
+    b.check(&format!("roche ardente : accroupi {a}, debout {c1}"), a == 20.0 && (15.0..=18.0).contains(&c1));
+}
+// ---------------------------------------------------------------- partie complète
+/// Marche vers un point avec les seules touches ; saute quand quelque chose bloque.
+fn walk(b: &mut Bot, to: DVec3, near: f64, max: f32) -> bool {
+    let mut t = 0.0;
+    let mut stuck = 0;
+    while t < max {
+        let p = b.g().pl.pos;
+        let d = DVec3::new(to.x - p.x, 0.0, to.z - p.z);
+        if d.length() < near { return true; }
+        let side = if stuck > 14 { if stuck / 14 % 2 == 0 { 1.1 } else { -1.1 } } else { 0.0 };
+        b.g().pl.yaw = (-d.x).atan2(-d.z) as f32 + side;
+        b.g().pl.pitch = -0.2;
+        if d.length() < 0.9 && stuck == 0 { b.hold(&[K::KeyW, K::ShiftLeft], 0.05); }
+        else if stuck > 0 { b.hold(&[K::KeyW, K::Space], 0.1); } else { b.hold(&[K::KeyW], 0.1); }
+        let q = b.g().pl.pos;
+        let m = (q.x - p.x).hypot(q.z - p.z);
+        stuck = if m < if d.length() < 0.9 { 0.01 } else { 0.12 } { stuck + 1 } else if stuck > 14 { stuck + 1 } else { 0 };
+        if stuck > 70 { stuck = 0; }
+        t += 0.1;
+    }
+    false
+}
+fn aimed(b: &mut Bot) -> Option<(IVec3, IVec3)> {
+    b.hold(&[], 0.034);
+    b.g().aim.as_ref().map(|h| (h.pos, h.n))
+}
+/// Casse un bloc en le visant ; vrai si le bloc a disparu.
+fn dig(b: &mut Bot, q: IVec3) -> bool {
+    for _ in 0..4 {
+        if b.g().world.get(q.x, q.y, q.z) == 0 { return true; }
+        b.look_at(c(q));
+        let Some((p, _)) = aimed(b) else { return false };
+        // une feuille devant ? on l'écarte d'abord
+        let mut i = Input { lmb: true, lmb_p: true, ..Default::default() };
+        let mut f = 0;
+        while b.g().world.get(p.x, p.y, p.z) != 0 && f < 420 { b.tick(&mut i); f += 1; }
+        b.tick(&mut Input::default());
+        b.hold(&[], 0.12);
+    }
+    b.g().world.get(q.x, q.y, q.z) == 0
+}
+fn hold_item(b: &mut Bot, f: &dyn Fn(u16) -> bool) -> bool {
+    let g = b.g();
+    let Some(i) = g.inv.iter().position(|s| !s.empty() && f(s.id)) else { return false };
+    if i < 9 { g.sel = i; } else { g.inv.swap(4, i); g.sel = 4; }
+    true
+}
+/// Arrache la plante qui occuperait une case (une fleur ne se laisse pas recouvrir).
+fn clear(b: &mut Bot, q: IVec3) {
+    let s = b.g().world.get(q.x, q.y, q.z);
+    if s != 0 && !def(s).solid && !replaceable(s) { dig(b, q); }
+}
+/// Pose le bloc tenu dans une case, en cherchant une face voisine visible.
+fn put_at(b: &mut Bot, q: IVec3) -> bool {
+    let solid = |b: &mut Bot, p: IVec3| def(b.g().world.get(p.x, p.y, p.z)).solid;
+    if solid(b, q) { return true; }
+    clear(b, q);
+    let mut tries = vec![];
+    for d in crate::game::DIRS {
+        if solid(b, q + d) {
+            let n = d.as_dvec3();
+            for o in [DVec3::ZERO, DVec3::new(0.3, 0.3, 0.3), DVec3::new(-0.3, -0.3, -0.3), DVec3::new(0.3, -0.3, -0.3), DVec3::new(-0.3, 0.3, 0.3)] { tries.push(c(q) + n * 0.5 + o * (DVec3::ONE - n.abs())); }
+        }
+    }
+    tries.push(c(q) - DVec3::Y * 0.3);
+    for t in tries {
+        b.look_at(t);
+        if let Some((p, n)) = aimed(b) {
+            if p + n == q || p == q {
+                b.mouse(false, 0.02);
+                b.hold(&[], 0.2);
+                if solid(b, q) { return true; }
+            }
+        }
+    }
+    false
+}
+/// Fabrique en cliquant la recette dans le vrai panneau d'artisanat.
+fn craft_ui(b: &mut Bot, out: u16, all: bool) -> bool {
+    let (w, h) = (640.0f32, 360.0f32);
+    let (x0, y0) = (((w - 182.0 - 200.0 - 6.0) / 2.0).floor(), ((h - 172.0) / 2.0 - 6.0).floor());
+    let r = crate::items::recipes().iter().find(|r| r.out.id == out).unwrap();
+    let n = crate::items::recipes().iter().filter(|q| q.cat == r.cat).position(|q| q.out.id == out).unwrap();
+    let had = crate::items::count(&b.g().inv, &|i| i == out);
+    b.click_ui(x0 + 92.0 + r.cat as f32 * 21.0 + 9.0, y0 + 12.0);
+    b.hold(&[], 0.05);
+    let mut i = Input { mouse: (x0 + 20.0 + (n % 8) as f32 * 20.0, y0 + 48.0 + (n / 8) as f32 * 20.0), lmb_p: true, ..Default::default() };
+    if all { i.held.insert(K::ShiftLeft); }
+    b.tick(&mut i);
+    b.hold(&[], 0.05);
+    crate::items::count(&b.g().inv, &|i| i == out) > had
+}
+fn pick_up(b: &mut Bot) {
+    for _ in 0..10 {
+        let p = b.g().pl.pos;
+        let Some(d) = b.g().drops.iter().map(|d| DVec3::from(d.p)).filter(|d| (*d - p).length() < 9.0).min_by(|a, c| (*a - p).length().total_cmp(&(*c - p).length())) else { return };
+        walk(b, d, 0.5, 2.5);
+        b.hold(&[], 0.3);
+    }
+}
+/// La promesse du jeu : mains vides, un refuge avant la nuit, et le retrouver le lendemain.
+fn partie(b: &mut Bot) {
+    use crate::items as it;
+    let mut g = Game::create("Partie complete", "fanal", false, 5);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    let empty = b.g().inv.iter().all(|s| s.empty());
+    let t0 = b.g().time;
+    b.check("départ les mains vides, dans le vrai monde", empty);
+    // --- du bois, à mains nues
+    let logs = |b: &mut Bot| it::count(&b.g().inv, &|i| (TRONC_AUBIER as u16..=TRONC_SAULE as u16).contains(&i));
+    let mut trees = 0;
+    let mut skip: Vec<IVec3> = vec![];
+    while logs(b) < 13 && trees < 9 {
+        trees += 1;
+        let p = b.g().pl.pos.floor().as_ivec3();
+        let mut best: Option<(f64, IVec3)> = None;
+        for x in -34..=34 { for z in -34..=34 { for y in -8..=10 {
+            let q = p + IVec3::new(x, y, z);
+            let g = b.g();
+            if (TRONC_AUBIER..=TRONC_SAULE).contains(&id(g.world.get(q.x, q.y, q.z))) && matches!(id(g.world.get(q.x, q.y - 1, q.z)), HERBE | TERRE | NEIGE) && !skip.contains(&q) {
+                let d = (c(q) - g.pl.pos).length();
+                if best.map_or(true, |b| d < b.0) { best = Some((d, q)); }
+            }
+        } } }
+        let Some((_, t)) = best else { break };
+        skip.push(t);
+        if !walk(b, c(t), 1.9, 22.0) { continue; }
+        for y in 0..6 {
+            let q = t + IVec3::Y * y;
+            if (TRONC_AUBIER..=TRONC_SAULE).contains(&id(b.g().world.get(q.x, q.y, q.z))) { dig(b, q); }
+        }
+        pick_up(b);
+    }
+    let n = logs(b);
+    b.check(&format!("{n} troncs abattus à la main sur {trees} arbres"), n >= 13);
+    // --- outils, par le panneau d'artisanat
+    b.press(K::KeyE);
+    let mut ok = true;
+    for k in 0..4 { let has = it::count(&b.g().inv, &|i| i == (TRONC_AUBIER + k) as u16) > 0; if has { ok &= craft_ui(b, (PL_AUBIER + k) as u16, true); } }
+    ok &= craft_ui(b, it::BATON, false) && craft_ui(b, ETABLI as u16, false) && craft_ui(b, it::tool_id(0, 0), false);
+    b.press(K::KeyE);
+    let pl = it::count(&b.g().inv, &|i| (PL_AUBIER as u16..=PL_SAULE as u16).contains(&i));
+    b.check(&format!("planches, établi et pioche fabriqués à la souris ({pl} planches restantes)"), ok);
+    // --- un coin plat
+    let p = b.g().pl.pos.floor().as_ivec3();
+    let mut best: Option<(f64, IVec3)> = None;
+    for x in -30..=30 { for z in -30..=30 {
+        let h = b.g().world.gen.surf(p.x + x, p.z + z).h.round() as i32;
+        let g = b.g();
+        let flat = (-3..=3).all(|i| (-3..=3).all(|j| { let (a, e) = (p.x + x + i, p.z + z + j); def(g.world.get(a, h, e)).solid && (1..5).all(|k| !def(g.world.get(a, h + k, e)).solid && id(g.world.get(a, h + k, e)) != EAU) }));
+        if flat { let q = IVec3::new(p.x + x, h + 1, p.z + z); let d = (c(q) - g.pl.pos).length(); if best.map_or(true, |b| d < b.0) { best = Some((d, q)); } }
+    } }
+    let Some((_, home)) = best else { b.check("un terrain plat existe à portée", false); return };
+    walk(b, c(home), 0.35, 30.0);
+    let me = b.g().pl.pos;
+    b.check(&format!("à pied jusqu'au terrain choisi (écart {:.2})", (me - c(home)).length()), (me.x - c(home).x).hypot(me.z - c(home).z) < 0.6);
+    // --- pierre et terre : un escalier vers le bas, à cinq pas
+    hold_item(b, &|i| i == it::tool_id(0, 0));
+    let mut f = home + IVec3::new(3, 0, 0);
+    walk(b, c(f), 0.3, 6.0);
+    let stock = |b: &mut Bot| it::count(&b.g().inv, &|i| i == MOELLON as u16 || i == TERRE as u16);
+    let mut steps = 0;
+    while stock(b) < 36 && steps < 15 {
+        steps += 1;
+        f += IVec3::X;
+        for y in [1, 0, -1] {
+            let q = f + IVec3::Y * y;
+            let s = b.g().world.get(q.x, q.y, q.z);
+            let tool = def(s).snd == Snd::Stone;
+            if tool { hold_item(b, &|i| i == it::tool_id(0, 0)); }
+            if def(s).solid || s != 0 { dig(b, q); }
+        }
+        f -= IVec3::Y;
+        walk(b, c(f), 0.25, 2.0);
+        b.hold(&[], 0.4);
+    }
+    let (st, dp) = (stock(b), home.y - f.y);
+    b.check(&format!("{st} moellons et mottes extraits, {dp} blocs plus bas"), st >= 24);
+    for _ in 0..3 { if walk(b, c(home), 0.3, 25.0) && (b.g().pl.pos.y - home.y as f64).abs() < 0.6 { break; } }
+    b.hold(&[], 0.4);
+    // --- le refuge : 5 x 5 sans les angles, murs de trois, toit
+    let mat = |i: u16| i == MOELLON as u16 || (PL_AUBIER as u16..=PL_SAULE as u16).contains(&i) || i == TERRE as u16;
+    let ring: Vec<IVec3> = (-2..=2).flat_map(|x: i32| (-2..=2).map(move |z: i32| IVec3::new(x, 0, z))).filter(|q| q.x.abs().max(q.z.abs()) == 2 && q.x.abs() + q.z.abs() < 4).collect();
+    let mut plan: Vec<IVec3> = vec![];
+    for y in 0..2 { plan.extend(ring.iter().map(|q| home + *q + IVec3::Y * y)); }
+    let mut miss = 0;
+    for q in &plan { hold_item(b, &mat); if !put_at(b, *q) { miss += 1; } }
+    // un bloc sous les pieds pour atteindre le toit
+    walk(b, c(home), 0.2, 2.0);
+    clear(b, home);
+    hold_item(b, &mat);
+    b.g().pl.pitch = -1.55;
+    for _ in 0..4 {
+        if def(b.g().world.get(home.x, home.y, home.z)).solid { break; }
+        b.hold(&[K::Space], 0.3);
+        b.mouse(false, 0.02);
+        b.hold(&[], 0.6);
+    }
+    let up = b.g().pl.pos.y - home.y as f64;
+    let mut roof: Vec<IVec3> = ring.iter().map(|q| home + *q + IVec3::Y * 2).collect();
+    roof.extend([(1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1)].iter().map(|q| home + IVec3::new(q.0, 2, q.1)));
+    for q in &roof { hold_item(b, &mat); if !put_at(b, *q) { miss += 1; } }
+    hold_item(b, &|i| i == it::tool_id(0, 0));
+    dig(b, home);
+    b.hold(&[], 0.7);
+    let last = home + IVec3::Y * 2;
+    hold_item(b, &mat);
+    if !put_at(b, last) { miss += 1; }
+    plan.extend(roof);
+    plan.push(last);
+    let hour = crate::env::tod(b.g().time) * 24.0;
+    let total = plan.len();
+    b.check(&format!("refuge de {total} blocs bâti à la main, {miss} manquants, à {hour:.1} h (monté de {up:.1})"), miss == 0 && hour < 19.0);
+    if hold_item(b, &|i| i == ETABLI as u16) { put_at(b, home + IVec3::new(1, 0, 1)); }
+    let q = b.g().pl.pos;
+    let inside = (q.x - c(home).x).abs() < 1.3 && (q.z - c(home).z).abs() < 1.3 && (q.y - home.y as f64).abs() < 0.1;
+    let sky = b.g().world.sky_light(home.x, home.y + 1, home.z);
+    b.check(&format!("le joueur est dedans, à couvert (lumière du ciel {sky})"), inside && sky < 6);
+    // --- la nuit
+    b.skim = true;
+    let (mut low, mut t) = (20.0f32, 0.0);
+    while crate::env::day(b.g().time) < 2 || crate::env::tod(b.g().time) < 0.27 {
+        b.hold(&[], 2.0);
+        t += 2.0;
+        low = low.min(b.g().hp);
+        if t > 1300.0 || b.g().hp <= 0.0 { break; }
+    }
+    b.skim = false;
+    let foes = b.g().count(crate::mobs::hostile);
+    let (hp, food) = (b.g().hp, b.g().food);
+    let d = crate::env::day(b.g().time);
+    b.check(&format!("nuit passée à l'abri : jour {d}, santé {hp:.0} (minimum {low:.0}), faim {food:.0}, {foes} bêtes autour"), hp >= 10.0 && d == 2 && low >= 10.0);
+    // --- sauvegarder et quitter par le menu, puis reprendre
+    let snap: Vec<State> = plan.iter().map(|q| b.g().world.get(q.x, q.y, q.z)).collect();
+    let built = snap.iter().filter(|s| def(**s).solid).count();
+    let (pos, time) = (b.g().pl.pos, b.g().time);
+    let inv: Vec<(u16, u16)> = b.g().inv.iter().map(|s| (s.id, s.n)).collect();
+    b.press(K::Escape);
+    b.click_ui(320.0, 180.0 - 60.0 + 88.0);
+    b.hold(&[], 0.2);
+    let title = b.a.screen == Screen::Title;
+    b.check("Échap puis « Sauvegarder et quitter » ramène au titre", title);
+    b.click_ui(320.0, 138.0);
+    b.hold(&[], 0.1);
+    let again = b.a.screen == Screen::Play && b.g().meta.name == "Partie complete";
+    b.check("« Reprendre » rouvre le monde", again);
+    if !again { return; }
+    b.load();
+    let same = plan.iter().zip(&snap).filter(|(q, s)| b.g().world.get(q.x, q.y, q.z) == **s).count();
+    let bench = { let q = home + IVec3::new(1, 0, 1); id(b.g().world.get(q.x, q.y, q.z)) == ETABLI };
+    b.check(&format!("la construction est là : {same}/{total} blocs identiques ({built} posés), établi {}", if bench { "présent" } else { "absent" }), same == total && built == total && bench);
+    let inv2: Vec<(u16, u16)> = b.g().inv.iter().map(|s| (s.id, s.n)).collect();
+    let (dp, dt) = ((b.g().pl.pos - pos).length(), b.g().time - time);
+    b.check(&format!("sac, place et heure conservés (écart {dp:.2} bloc, {dt:.1} s)"), inv == inv2 && dp < 0.1 && dt.abs() < 5.0);
+    // --- sortir au matin
+    let door = home + IVec3::new(0, 0, 2);
+    hold_item(b, &|i| i == it::tool_id(0, 0));
+    dig(b, door);
+    dig(b, door + IVec3::Y);
+    walk(b, c(door) + DVec3::Z * 3.0, 0.5, 5.0);
+    let out = b.g().pl.pos.z > door.z as f64 + 1.0;
+    let span = (b.g().time - t0) / 60.0;
+    b.check(&format!("dehors au matin du deuxième jour, après {span:.0} min de jeu"), out);
 }
 fn items_n(g: &Game) -> u32 { crate::items::count(&g.inv, &|i| i == crate::items::DARD) }
 

@@ -349,7 +349,7 @@ impl Game {
         if self.hp <= 0.0 {
             return;
         }
-        self.food_use += dt / 75.0;
+        self.food_use += dt / 115.0;
         if self.food_use > 1.0 {
             self.food_use -= 1.0;
             self.food = (self.food - 1.0).max(0.0);
@@ -374,6 +374,14 @@ impl Game {
         }
         // marée d'encre : supportable quelques secondes, puis elle ronge
         let chest = self.pl.pos + DVec3::Y * 0.9;
+        // la roche ardente brûle qui s'y attarde debout
+        if self.pl.ground && self.pl.sneak < 0.5 {
+            let q = (self.pl.pos - DVec3::Y * 0.3).floor().as_ivec3();
+            if id(self.world.get(q.x, q.y, q.z)) == MAGMA {
+                self.burn_t += dt;
+                if self.burn_t > 0.8 { self.burn_t = 0.0; self.hurt(1.0, None, "La roche ardente vous a consumé."); }
+            }
+        }
         let inked = self.in_ink(chest) && self.safe_light(chest) < 5.0;
         self.ink_t = if inked { self.ink_t + dt } else { (self.ink_t - dt * 1.6).max(0.0).min(4.0) };
         self.pl.speed_k = 1.0 - 0.35 * (self.ink_t / 4.0).min(1.0);

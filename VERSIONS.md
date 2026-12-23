@@ -113,3 +113,17 @@ git worktree add ..\fanal-v0.7.0 v0.7.0; & ..\fanal-v0.7.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.8.0 v0.8.0; & ..\fanal-v0.8.0\Fanal.exe
 ```
+
+## v0.9.0 — Le monde d'en dessous
+
+- **Heure** : 15:22 · **écoulé** : 1 h 48
+- **Visible** : les cavernes ont maintenant quatre **milieux** : jardins de lampignons géants sous des **lianes luisantes** couleur laiton, **géodes** d'améthe, coulées de **roche ardente** qui brûlent qui s'y attarde debout (accroupi, on passe), salles à **concrétions** et piliers. Une brume froide laisse deviner les volumes. Six blocs nouveaux à rapporter pour bâtir. En surface, la **neige tient au sol** et sur les branches pendant les averses froides, puis fond.
+- **Captures en plus** : `captures/v0.9.0-dessous.png`, `captures/v0.9.0-jardin.png`, `captures/v0.9.0-neige.png`.
+- **Tests** : les huit scénarios précédents sans échec, plus `--test grotte` 5/5 et surtout `--test partie` 13/13 : un robot part les mains vides dans le vrai monde, abat ses arbres, fabrique ses outils à la souris, creuse, bâtit un refuge de 45 blocs, y passe la nuit, quitte par le menu, reprend et retrouve chaque bloc. Vol rapide : médiane 4,5 ms en 1920×1080, 7,6 ms en 3440×1440.
+- **Corrigé** : la faim vidait la jauge en une seule journée, même sans effort ; elle laisse maintenant finir le premier jour sans manger.
+- **Défauts connus** : les milieux souterrains n'apparaissent que dans les régions créées depuis cette version ; la neige au sol est un manteau visuel, elle ne se ramasse pas ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.9.0 v0.9.0; & ..\fanal-v0.9.0\Fanal.exe
+```

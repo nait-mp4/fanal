@@ -508,13 +508,47 @@ impl Gen {
                 let mut below = AIR;
                 for y in 5..h - 4 {
                     let c = id(p.get(wx, y, wz));
-                    if c == AIR && (below == ROCHE || below == ARDOISE) {
+                    let rock = |m: u8| m == ROCHE || m == ARDOISE;
+                    if c == AIR && rock(below) {
                         let q = unit(hash3(self.seed ^ 0x36, wx, y, wz));
                         let g = n3(self.seed ^ 0x37, wx as f32 / 24.0, y as f32 / 24.0, wz as f32 / 24.0);
-                        if g > 0.32 && q < 0.10 {
-                            p.set(wx, y, wz, CHAMPI_PETIT);
-                        } else if g < -0.36 && q < 0.13 && y < 62 {
-                            p.set(wx, y, wz, CRISTAL);
+                        match self.under(wx, y, wz) {
+                            Under::Jardin => {
+                                if g > -0.35 { p.set(wx, y - 1, wz, MOUSSE); }
+                                let m = if q < 0.07 { CHAMPI_PETIT } else if q < 0.16 && g > -0.2 { FOUGERE } else { AIR };
+                                if m != AIR { p.set(wx, y, wz, m); }
+                                if q > 0.985 && (6..26).contains(&x) && (6..26).contains(&z) {
+                                    let room = (0..16).take_while(|k| id(p.get(wx, y + k, wz)) == AIR).count() as i32;
+                                    if room > 7 { cave_champi(&mut p, wx, y, wz, room, hash3(self.seed ^ 0x38, wx, y, wz)); }
+                                }
+                            }
+                            Under::Geode => {
+                                if g > -0.1 { p.set(wx, y - 1, wz, AMETHE); }
+                                if q < 0.05 + 0.2 * smooth(0.0, 0.4, g) { p.set(wx, y, wz, CRISTAL); }
+                            }
+                            Under::Braise => {
+                                let f = n3(self.seed ^ 0x39, wx as f32 / 9.0, y as f32 / 9.0, wz as f32 / 9.0);
+                                if f.abs() < 0.07 || f > 0.5 { p.set(wx, y - 1, wz, MAGMA); } else if q < 0.03 { p.set(wx, y, wz, STALAGMITE); }
+                            }
+                            Under::Concretions => {
+                                if q < 0.05 { p.set(wx, y, wz, STALAGMITE); } else if g > 0.42 && q < 0.13 { p.set(wx, y, wz, CHAMPI_PETIT); }
+                                if q > 0.982 && (6..26).contains(&x) && (6..26).contains(&z) {
+                                    let room = (0..34).take_while(|k| id(p.get(wx, y + k, wz)) == AIR).count() as i32;
+                                    if (8..33).contains(&room) { pillar(&mut p, wx, y, wz, room, hash3(self.seed ^ 0x38, wx, y, wz)); }
+                                }
+                            }
+                        }
+                    } else if rock(c) && below == AIR {
+                        // voûtes
+                        let q = unit(hash3(self.seed ^ 0x3A, wx, y, wz));
+                        match self.under(wx, y, wz) {
+                            Under::Jardin if q < 0.06 => {
+                                let n = 1 + (q * 120.0) as i32 % 7;
+                                for k in 1..=n { if id(p.get(wx, y - k, wz)) != AIR || id(p.get(wx, y - k - 1, wz)) != AIR { break; } p.set(wx, y - k, wz, LIANE); }
+                            }
+                            Under::Geode if n3(self.seed ^ 0x37, wx as f32 / 11.0, y as f32 / 11.0, wz as f32 / 11.0) > 0.05 => p.set(wx, y, wz, AMETHE),
+                            Under::Concretions | Under::Braise if q < 0.10 => p.set(wx, y - 1, wz, STALACTITE),
+                            _ => {}
                         }
                     }
                     below = c;
@@ -523,6 +557,12 @@ impl Gen {
         }
     }
 
+    /// Milieu souterrain.
+    pub fn under(&self, x: i32, y: i32, z: i32) -> Under {
+        let a = n3(self.seed ^ 0x3B, x as f32 / 78.0, y as f32 / 46.0, z as f32 / 78.0);
+        let b = n3(self.seed ^ 0x3C, x as f32 / 64.0, y as f32 / 40.0, z as f32 / 64.0);
+        if a > 0.10 { Under::Jardin } else if a < -0.20 && y < 62 { Under::Geode } else if b > 0.16 && y < 44 { Under::Braise } else { Under::Concretions }
+    }
     /// Cherche un point d'apparition agréable près de l'origine.
     pub fn spawn(&self) -> (i32, i32) {
         let mut best = (f32::MIN, 0, 0);
@@ -564,6 +604,13 @@ fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 }
 
 /// Écrit dans une colonne en ignorant ce qui dépasse.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Under {
+    Jardin,
+    Geode,
+    Braise,
+    Concretions,
+}
 pub struct Painter<'a> {
     pub b: &'a mut [u16],
     pub ox: i32,
@@ -712,6 +759,37 @@ pub fn tree_champi(p: &mut Painter, r: &mut Rng, x: i32, y: i32, z: i32) {
     }
     for i in -1..h {
         p.set(x, y + i, z, CHAMPI_PIED);
+    }
+}
+/// Lampignon géant de grotte, à la mesure de la voûte.
+fn cave_champi(p: &mut Painter, x: i32, y: i32, z: i32, room: i32, h: u32) {
+    let n = (4 + (h % 7) as i32).min(room - 3);
+    let r = 2 + (h >> 4 & 1) as i32 + (n > 7) as i32;
+    for dz in -r..=r {
+        for dx in -r..=r {
+            let d = dx * dx + dz * dz;
+            if d <= r * r + 1 {
+                let edge = d > (r - 1) * (r - 1);
+                p.soft(x + dx, y + n - edge as i32, z + dz, CHAMPI_CHAPEAU);
+                if edge && (h >> (dx & 7) & 3) == 0 { p.soft(x + dx, y + n - 2, z + dz, LIANE); }
+            }
+        }
+    }
+    for i in 0..n { p.set(x, y + i, z, CHAMPI_PIED); }
+}
+/// Colonne naturelle : deux cônes qui se rejoignent.
+fn pillar(p: &mut Painter, x: i32, y: i32, z: i32, room: i32, h: u32) {
+    let r0 = 1.6 + (h & 3) as f32 * 0.6 + room as f32 * 0.04;
+    for i in -2..room + 2 {
+        let t = (i as f32 / room as f32 * 2.0 - 1.0).abs().min(1.2);
+        let r = 0.7 + r0 * t * t * t.sqrt();
+        let c = r.ceil() as i32;
+        for dz in -c..=c {
+            for dx in -c..=c {
+                let j = unit(hash3(h, x + dx, i, z + dz)) * 0.5;
+                if ((dx * dx + dz * dz) as f32).sqrt() < r + j - 0.2 { p.soft(x + dx, y + i, z + dz, if i % 9 < 2 { CRAIE } else if y < 50 { ARDOISE } else { ROCHE }); }
+            }
+        }
     }
 }
 fn standing_stone(p: &mut Painter, r: &mut Rng, x: i32, y: i32, z: i32) {

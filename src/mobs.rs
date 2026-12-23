@@ -920,6 +920,11 @@ impl Game {
                 }
             }
         }
+        // lampyres des jardins souterrains
+        if here.y < self.world.gen.surf(here.x as i32, here.z as i32).h as f64 - 9.0 && self.count(|k| k == LAMPYRE) < 10 {
+            let q = here.floor().as_ivec3() + IVec3::new(self.rng.int(-22, 22), self.rng.int(-5, 7), self.rng.int(-22, 22));
+            if self.world.loaded(q.x, q.z) && self.world.get(q.x, q.y, q.z) == 0 && (1..7).any(|k| id(self.world.get(q.x, q.y - k, q.z)) == MOUSSE) { self.spawn(LAMPYRE, q.as_dvec3() + DVec3::splat(0.5)); }
+        }
         // sous terre
         if here.y < self.world.gen.surf(here.x as i32, here.z as i32).h as f64 - 9.0 && !self.meta.creative && self.count(|k| k == CARAPIER) < 3 {
             for _ in 0..12 {
@@ -928,6 +933,7 @@ impl Game {
                 let q = IVec3::new((here.x as f32 + a.cos() * r) as i32, here.y as i32 + self.rng.int(-6, 5), (here.z as f32 + a.sin() * r) as i32);
                 if !self.world.loaded(q.x, q.z) || self.hard(q) || self.hard(q + IVec3::Y) || !hostile_ground(self.world.get(q.x, q.y - 1, q.z)) || self.world.block_light(q.x, q.y, q.z) > 5 || self.world.sky_light(q.x, q.y, q.z) > 2 { continue; }
                 if [IVec3::X, IVec3::NEG_X, IVec3::Z, IVec3::NEG_Z].iter().any(|d| self.hard(q + *d)) { continue; }
+                if id(self.world.get(q.x, q.y, q.z)) == EAU { continue; }
                 self.spawn(CARAPIER, q.as_dvec3() + DVec3::new(0.5, 0.05, 0.5));
                 break;
             }
