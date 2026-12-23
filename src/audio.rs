@@ -28,6 +28,7 @@ pub struct Mood {
     pub danger: f32,
     pub engine: f32,
     pub bright: f32,
+    pub rain: f32,
 }
 pub enum Cmd {
     Play { buf: Buf, l: f32, r: f32, rate: f32, wet: f32 },
@@ -159,6 +160,7 @@ fn code(s: Sfx) -> u32 {
         Sfx::Sleep => 11,
         Sfx::Phase => 12,
         Sfx::Engine => 13,
+        Sfx::Thunder => 14,
         Sfx::Mob(k, w) => 200 + k as u32 * 10 + w as u32,
     }
 }
@@ -203,6 +205,20 @@ pub fn bank() -> Bank {
     put(11, vec![a]);
     put(12, (0..3).map(|i| bell(660.0 * [1.0, 1.125, 1.5][i], 0.9, &[(1.0, 0.6, 5.0), (1.5, 0.35, 6.0), (2.76, 0.2, 9.0)])).collect());
     put(13, vec![{ let a = bell(110.0, 1.8, &[(1.0, 1.0, 2.0), (1.5, 0.6, 2.4), (2.0, 0.5, 3.0), (3.0, 0.3, 4.0)]); let c = thud(&mut r, 0.5, 300.0, 0.8, 8.0, 1.0, 60.0, 0.0); mix(a, &c, 0.0, 0.8) }]);
+    // tonnerre : claquement puis roulement
+    put(14, (0..3).map(|i| {
+        let (mut f, mut h) = (Svf::default(), Svf::default());
+        let mut lows = 0.0f32;
+        let ph = i as f32 * 2.1;
+        norm(make(5.5, |t, _| {
+            let n = r.f() * 2.0 - 1.0;
+            lows += (n - lows) * 0.02;
+            let roll = 0.45 + 0.55 * ((t * 5.3 + ph).sin() * (t * 2.1 + ph).sin()).abs();
+            let boom = f.run(lows * 9.0, 90.0 + 160.0 * (-t * 1.4).exp(), 0.9).0 * (-t * 0.75).exp() * roll * (t * 30.0).min(1.0);
+            let crack = h.run(n, 1500.0, 0.7).1 * ((-t * 11.0).exp() + 0.5 * (-(t - 0.16).abs() * 26.0).exp()) * 0.55;
+            boom * 2.4 + crack
+        }), 0.95)
+    }).collect());
     // --- bêtes : 0 appel, 1 blessure, 2 mort, 3 attaque ou effroi, 4 particulier
     let m = |k: u8, w: u32| 200 + k as u32 * 10 + w;
     put(m(MOUTELLE, 0), (0..3).map(|i| { let p = 210.0 + 24.0 * i as f32; voice(&mut r, 0.75, &|k| p * (1.0 + 0.22 * (k * 3.14).sin() - 0.15 * k), 520.0, 1250.0, 0.18, 0.08, 0.035) }).collect());
@@ -314,6 +330,7 @@ pub struct Mixer {
     ink: Svf,
     eng: Svf,
     pink: f32,
+    rain: [Svf; 3],
     birds: Vec<Buf>,
     drops: Vec<Buf>,
     next_bird: f32,
@@ -338,7 +355,7 @@ const CAVE: [[i32; 6]; 4] = [[30, 54, 57, 61, 66, 68], [30, 54, 59, 61, 66, 69],
 impl Mixer {
     pub fn new(rx: Receiver<Cmd>, b: &Bank) -> Mixer {
         Mixer {
-            rx, voices: vec![], m: Mood::default(), to: Mood::default(), r: Rng::new(7), t: 0.0, wind: Default::default(), wat: Default::default(), ink: Default::default(), eng: Default::default(), pink: 0.0,
+            rx, voices: vec![], m: Mood::default(), to: Mood::default(), r: Rng::new(7), t: 0.0, wind: Default::default(), wat: Default::default(), ink: Default::default(), eng: Default::default(), pink: 0.0, rain: Default::default(),
             birds: b[&300].clone(), drops: b[&301].clone(), next_bird: 2.0, next_drop: 1.0, verb: Verb::new(), lpl: Default::default(), lpr: Default::default(),
             notes: vec![], beat: 1.5, step: 0, chord: 0, motif: [0, 2, 3, -1, 4, 3, -1, 2], rest: 0.0, limiter: 1.0,
         }
@@ -405,7 +422,7 @@ impl Mixer {
         self.t += dt as f64;
         let s = dt * 1.6;
         let (a, b) = (&mut self.m, self.to);
-        for (x, y) in [(&mut a.day, b.day), (&mut a.wind, b.wind), (&mut a.forest, b.forest), (&mut a.water, b.water), (&mut a.cave, b.cave), (&mut a.ink, b.ink), (&mut a.menu, b.menu), (&mut a.music, b.music), (&mut a.danger, b.danger), (&mut a.bright, b.bright)] {
+        for (x, y) in [(&mut a.day, b.day), (&mut a.wind, b.wind), (&mut a.forest, b.forest), (&mut a.water, b.water), (&mut a.cave, b.cave), (&mut a.ink, b.ink), (&mut a.menu, b.menu), (&mut a.music, b.music), (&mut a.danger, b.danger), (&mut a.bright, b.bright), (&mut a.rain, b.rain)] {
             *x += (y - *x) * s;
         }
         a.volume += (b.volume - a.volume) * s * 8.0;
@@ -447,6 +464,19 @@ impl Mixer {
             l += x * (0.8 + 0.2 * (t * 0.3).sin());
             r += x * (0.8 - 0.2 * (t * 0.3).sin());
         }
+        // pluie : rideau large, assourdi sous un toit, et gouttes proches
+        if m.rain > 0.005 {
+            let hz = 900.0 + 3300.0 * m.bright;
+            let n2 = self.r.f() * 2.0 - 1.0;
+            let sw = 0.85 + 0.15 * (t * 0.7).sin();
+            l += self.rain[0].run(n, hz, 0.55).0 * m.rain * 0.105 * sw;
+            r += self.rain[1].run(n2, hz * 0.93, 0.55).0 * m.rain * 0.105 * sw;
+            if self.r.f() < dt * 34.0 * m.rain * m.bright {
+                let (g, p) = (0.02 + 0.05 * self.r.f() * self.r.f(), self.r.f());
+                let buf = self.drops[self.r.int(0, self.drops.len() as i32 - 1) as usize].clone();
+                self.voices.push(Voice { buf, pos: 0.0, rate: 1.6 + 1.8 * self.r.f(), l: g * (1.0 - p), r: g * p, wet: 0.1 });
+            }
+        }
         // grillons
         let night = (1.0 - m.day) * m.forest;
         if night > 0.01 {
@@ -454,7 +484,7 @@ impl Mixer {
             l += (c(4130.0, 1.35, 0.0) * 0.8 + c(3710.0, 1.08, 0.4) * 0.3) * night * 0.020;
             r += (c(3710.0, 1.08, 0.4) * 0.8 + c(4470.0, 0.9, 0.7) * 0.5) * night * 0.020;
         }
-        self.next_bird -= dt * m.day * m.forest;
+        self.next_bird -= dt * m.day * m.forest * (1.0 - 0.85 * m.rain);
         if self.next_bird < 0.0 {
             self.next_bird = 0.8 + 4.5 * self.r.f();
             let (g, p) = (0.05 + 0.10 * self.r.f(), self.r.f());

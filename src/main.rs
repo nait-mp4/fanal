@@ -12,6 +12,7 @@ mod mesh;
 mod audio;
 mod phares;
 mod nef;
+mod meteo;
 mod mobs;
 mod sculpt;
 mod models;

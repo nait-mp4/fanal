@@ -205,9 +205,6 @@ impl App {
         }
         g.update(if playing && g.open.is_none() { Some(inp) } else { None }, if paused { 0.0 } else { dt }, 0.0021 * self.set.sens);
         let mut f = g.frame(r, if menu_bg { 62.0 } else { self.set.fov }, self.hud && !menu_bg);
-        if !self.hud {
-            f.parts.clear();
-        }
         if menu_bg {
             f.view_ents.clear();
             f.parts.clear();
@@ -601,7 +598,7 @@ fn vitals(ui: &mut Ui, g: &Game, cx: f32, y: f32) {
 }
 /// Échelle de la marée : altitude de l'encre par rapport au joueur.
 fn tide(ui: &mut Ui, g: &Game) {
-    let (lvl, d) = env::ink(g.time);
+    let (lvl, d) = g.ink();
     let t = env::tod(g.time);
     let (x, y, h) = (ui.w - 14.0, 24.0, 70.0);
     // cadran du jour

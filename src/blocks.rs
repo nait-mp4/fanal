@@ -330,6 +330,10 @@ pub fn door_box(s: State) -> Box6 {
     let open = meta(s) & 2 != 0;
     rot_box([0.0, 0.0, 0.0, 1.0, 1.0, 0.1875], if open { r + 1 } else { r })
 }
+/// Case baignée : l'eau, et ce qui y pousse.
+pub fn wet(s: State) -> bool {
+    matches!(id(s), EAU | ALGUE | CORAIL)
+}
 pub fn replaceable(s: State) -> bool {
     matches!(id(s), AIR | EAU | HERBES | FOUGERE | BUISSON_SEC | ALGUE)
 }

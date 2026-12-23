@@ -112,7 +112,7 @@ fn waves(p: vec2f, t: f32) -> vec2f {
   }
   let ct = max(dot(-v, n), 0.0);
   var fr = 0.025 + 0.975 * pow(1.0 - ct, 5.0);
-  if (under) { fr = smoothstep(0.75, 0.55, ct); refl = vec3f(0.01, 0.09, 0.12) * body; }
+  if (under) { fr = smoothstep(0.75, 0.55, ct); refl = sea_col(r); }
   var c = mix(refr, refl, clamp(fr, 0.0, 1.0));
   // écume au bord et sur les chutes
   if (!under) {

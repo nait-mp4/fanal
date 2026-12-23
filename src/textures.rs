@@ -634,13 +634,23 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             q
         }
         tx::ALGUE => {
+            // laminaire : tige ondulante et frondes alternées, raccord vertical parfait
             let mut q = NONE;
-            for i in 0..4 {
-                let cx = 5.0 + i as f32 * 7.3 + (y as f32 * 0.42 + i as f32 * 1.9).sin() * 2.4;
-                if (x as f32 + 0.5 - cx).abs() < 1.9 && y > i * 3 {
-                    q = px(ramp(&[0x1d5a48, 0x2a7a58, 0x46a06a, 0x7cc584], 1.0 - y as f32 / 36.0, x, y), 0.5);
+            let stem = |y: f32| 16.0 + 2.2 * (y * std::f32::consts::TAU / 32.0).sin();
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            for i in -1..5 {
+                let y0 = 4.0 + i as f32 * 8.0;
+                let side = if i & 1 == 0 { 1.0 } else { -1.0 };
+                let l = (fx - stem(y0)) * side;
+                if (0.0..13.0).contains(&l) {
+                    let cy = y0 - l * 0.75 + l * l * 0.052;
+                    let w = 2.3 * (1.0 - (l / 13.0).powi(3)) * (0.45 + l * 0.18).min(1.0);
+                    if (fy - cy).abs() < w {
+                        q = px(ramp(&[0x2a6a3c, 0x4a8f42, 0x86b34a, 0xc4cf62], 0.25 + l / 20.0 - (fy - cy) * 0.09, x, y), 0.55);
+                    }
                 }
             }
+            if (fx - stem(fy)).abs() < 1.3 { q = px(ramp(&[0x3c5a2c, 0x5f7d38, 0x8a9a48], 0.5 + (stem(fy) - fx) * 0.3, x, y), 0.4); }
             q
         }
         tx::CORAIL => {

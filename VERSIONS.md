@@ -72,3 +72,17 @@ git worktree add ..\fanal-v0.4.0 v0.4.0; & ..\fanal-v0.4.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.5.0 v0.5.0; & ..\fanal-v0.5.0\Fanal.exe
 ```
+
+## v0.6.0 — Le ciel et la mer
+
+- **Heure** : 14:51 · **écoulé** : 1 h 17
+- **Visible** : une **météo** complète, déduite de la graine : averses, orages avec éclairs et tonnerre retardé par la distance, neige en altitude, sols qui se mouillent, flaques où tombent des ronds, arc-en-ciel après la pluie. La pluie lave l'encre et abaisse la marée. **Fonds marins** refaits : laminaires, reflets dansants sur le sable, rais de lumière, brume bleue. Midi moins surexposé, ciel plus franc.
+- **Captures en plus** : `captures/v0.6.0-pluie.png`, `captures/v0.6.0-mer.png`, `captures/v0.6.0-arc.png`.
+- **Tests** : les cinq scénarios précédents sans échec, plus `--test temps` 7/7 (fréquence des averses, toit étanche, encre abaissée, foudre, algue arrachée). Vol à pleine vitesse (`--perf`) : médiane 4,9 ms en 1920×1080, 99 % des images sous 10 ms.
+- **Corrigé** : chaque algue creusait un trou d'air carré dans l'océan.
+- **Défauts connus** : pas d'accumulation de neige au sol ; léger grain dans les rais sous-marins.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.6.0 v0.6.0; & ..\fanal-v0.6.0\Fanal.exe
+```

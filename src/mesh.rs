@@ -274,6 +274,9 @@ fn build_vol(v: &Vol, org: [i32; 3]) -> MeshOut {
                     }
                     Kind::Water => e.water(&mut out.water),
                     Kind::Cross | Kind::Crop => {
+                        if wet(s) {
+                            e.water(&mut out.water);
+                        }
                         let mut t = d.tex[0];
                         if bid == BUISSON && meta(s) & 1 == 1 {
                             t = tx::BUISSON_B;
@@ -592,18 +595,18 @@ impl Emit<'_> {
     fn water(&mut self, out: &mut Vec<DV>) {
         let g = |x: i32, y: i32, z: i32| self.v.b(x, y, z);
         let (x, y, z) = (self.x, self.y, self.z);
-        let lvl = |s: u16| if meta(s) & 8 != 0 { 1.0 } else { (8 - (meta(s) & 7)) as f32 / 9.0 };
+        let lvl = |s: u16| if id(s) != EAU { 8.0 / 9.0 } else if meta(s) & 8 != 0 { 1.0 } else { (8 - (meta(s) & 7)) as f32 / 9.0 };
         // hauteur de chaque coin : moyenne des cellules d'eau adjacentes
         let hc = |cx: i32, cz: i32| {
             let (mut s, mut n) = (0.0, 0.0);
             for (dx, dz) in [(0, 0), (-1, 0), (0, -1), (-1, -1)] {
                 let (a, b) = (x + cx + dx, z + cz + dz);
                 let w = g(a, y, b);
-                if id(w) == EAU {
-                    if y < 32 && id(g(a, y + 1, b)) == EAU {
+                if wet(w) {
+                    if y < 32 && wet(g(a, y + 1, b)) {
                         return 1.0;
                     }
-                    let k = if meta(w) == 0 { 6.0 } else { 1.0 };
+                    let k = if meta(w) == 0 || id(w) != EAU { 6.0 } else { 1.0 };
                     s += lvl(w) * k;
                     n += k;
                 }
@@ -614,7 +617,7 @@ impl Emit<'_> {
         let l = self.own();
         for (k, n) in DIR.iter().enumerate() {
             let o = g(x + n[0], y + n[1], z + n[2]);
-            if id(o) == EAU || (k != 2 && self.op[pi(x + n[0], y + n[1], z + n[2])]) {
+            if wet(o) || (k != 2 && self.op[pi(x + n[0], y + n[1], z + n[2])]) {
                 continue;
             }
             for c in face_corners(k) {

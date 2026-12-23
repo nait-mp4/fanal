@@ -105,6 +105,22 @@ pub fn run(args: &[String]) -> i32 {
         for p in crate::ruins::liste(&g, 0, 0) { println!("{p}"); }
         return 0;
     }
+    if o.has("--biomes") {
+        // point le plus proche de chaque biome
+        let g = Gen { seed: o.get("--graine").map_or(1, |s| s.parse().unwrap_or_else(|_| seed_from(s))) };
+        let mut seen: Vec<Biome> = vec![];
+        for r in 1..400i32 {
+            for i in 0..64 {
+                let a = i as f32 * 0.0981748;
+                let (x, z) = ((a.cos() * r as f32 * 8.0) as i32, (a.sin() * r as f32 * 8.0) as i32);
+                let q = g.surf(x, z);
+                let same = [(24, 0), (-24, 0), (0, 24), (0, -24)].iter().all(|d| g.surf(x + d.0, z + d.1).biome == q.biome);
+                if r % 6 == 0 && i % 8 == 0 && q.h < 56.0 { println!("fond : {x},{z} (sol {:.0})", q.h); }
+                if same && !seen.contains(&q.biome) { println!("{} : {x},{z} (sol {:.0})", q.biome.name(), q.h); seen.push(q.biome); }
+            }
+        }
+        return 0;
+    }
     if let Some(p) = o.get("--carte") {
         // carte vue du ciel : 1 pixel = 4 blocs
         let g = Gen { seed: o.get("--graine").map_or(1, |s| s.parse().unwrap_or_else(|_| seed_from(s))) };
@@ -226,6 +242,16 @@ pub fn run(args: &[String]) -> i32 {
             if o.has("--dehors") {
                 g.outside = true;
             }
+            if let Some(k) = o.nums("--pluie") {
+                g.sky.force = Some(k[0] as f32);
+            }
+            if o.has("--foudre") {
+                g.sky.force = Some(1.0);
+                g.strike_bolt();
+            }
+            if let Some(k) = o.nums("--mouille") {
+                g.sky.wet = k[0] as f32;
+            }
             if o.has("--phare") {
                 // premier phare, allumé
                 let f = crate::ruins::first(&g.world.gen);
@@ -276,6 +302,44 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         }
+        return 0;
+    }
+    if o.has("--perf") {
+        // survol à pleine vitesse : durées d'image, processeur et carte confondus
+        let mut m = Meta { seed: seed_from("fanal"), creative: true, ..Default::default() };
+        m.time = env::DAY * o.nums("--heure").map_or(10.0, |h| h[0]) / 24.0;
+        a.play(Game::open(None, m, a.set.radius));
+        settle(&mut r, &mut a, w, h, 60.0);
+        let mut inp = Input::default();
+        inp.held.extend([KeyCode::KeyW, KeyCode::ControlLeft]);
+        {
+            let g = a.game.as_mut().unwrap();
+            g.pl.pos.y += 25.0;
+            g.pl.fly = true;
+            g.pl.pitch = -0.15;
+        }
+        let (mut cpu, mut all) = (vec![], vec![]);
+        let t0 = Instant::now();
+        let mut last = Instant::now();
+        while t0.elapsed().as_secs_f32() < 20.0 {
+            let dt = last.elapsed().as_secs_f32().min(0.1);
+            last = Instant::now();
+            let f = a.tick(&mut r, &inp, dt, w, h);
+            let c = last.elapsed().as_secs_f32();
+            r.draw(&f, w, h, None);
+            let d = last.elapsed().as_secs_f32();
+            r.wait();
+            cpu.push((c * 1000.0, (d - c) * 1000.0));
+            all.push(last.elapsed().as_secs_f32() * 1000.0);
+            // cadence d'un écran à 165 Hz
+            while last.elapsed().as_secs_f32() < 1.0 / 165.0 { std::thread::yield_now(); }
+        }
+        let pc = |v: &mut Vec<f32>| { v.sort_by(f32::total_cmp); let q = |k: f32| v[((v.len() - 1) as f32 * k) as usize]; format!("médiane {:.1} · 95 % {:.1} · 99 % {:.1} · max {:.1} ms", q(0.5), q(0.95), q(0.99), q(1.0)) };
+        let worst = (0..all.len()).max_by(|a, b| all[*a].total_cmp(&all[*b])).unwrap();
+        println!("{} images en {w}x{h}, la plus lente est la n° {worst}", all.len());
+        println!("image entière : {}", pc(&mut all));
+        println!("logique       : {}", pc(&mut cpu.iter().map(|c| c.0).collect()));
+        println!("envoi dessin  : {}", pc(&mut cpu.iter().map(|c| c.1).collect()));
         return 0;
     }
     if let Some(t) = o.get("--test") {

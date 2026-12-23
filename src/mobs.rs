@@ -133,7 +133,7 @@ impl Game {
     }
     fn wet_at(&self, p: DVec3) -> bool {
         let q = p.floor().as_ivec3();
-        id(self.world.get(q.x, q.y, q.z)) == EAU
+        wet(self.world.get(q.x, q.y, q.z))
     }
     /// Cherche un cap praticable proche de `d` : ni mur, ni gouffre, ni trop de lumière pour les bêtes d'encre.
     fn steer(&mut self, m: &mut Mob, d: Vec3, drop: i32, lmax: f32) -> Vec3 {
@@ -417,7 +417,7 @@ impl Game {
         let hunt = self.prey() && d < 34.0;
         let lit = self.safe_light(self.pl.pos + DVec3::Y);
         let mut want = Vec3::ZERO;
-        let day = env::ink(self.time).1 < 0.05 && self.world.sky_light(m.p.x.floor() as i32, m.p.y as i32 + 1, m.p.z.floor() as i32) > 9 || self.warded(m.p);
+        let day = self.ink().1 < 0.05 && self.world.sky_light(m.p.x.floor() as i32, m.p.y as i32 + 1, m.p.z.floor() as i32) > 9 || self.warded(m.p);
         if m.st != St::Rise && (l > 10.5 || day) {
             // la lumière vive le consume
             m.hp -= STEP * if day { 9.0 } else { 3.0 };
@@ -487,7 +487,7 @@ impl Game {
     /// Éteint les lampes, puis le fanal, puis crache de l'encre.
     fn think_souffleur(&mut self, m: &mut Mob) {
         let c = m.p + DVec3::Y * 0.5;
-        let day = env::ink(self.time).1 < 0.05 && self.world.sky_light(c.x.floor() as i32, c.y as i32, c.z.floor() as i32) > 9 || self.warded(c);
+        let day = self.ink().1 < 0.05 && self.world.sky_light(c.x.floor() as i32, c.y as i32, c.z.floor() as i32) > 9 || self.warded(c);
         if day {
             m.hp -= STEP * 4.0;
             m.hurt = m.hurt.max(0.3);
@@ -807,14 +807,14 @@ impl Game {
             let (x, z) = (q.x + (a.cos() * r) as i32, q.z + (a.sin() * r) as i32);
             wet += (-6..2).any(|y| id(self.world.get(x, q.y + y, z)) == EAU) as i32;
         }
-        let (lvl, d) = env::ink(self.time);
+        let (lvl, d) = self.ink();
         let day = 1.0 - env::sky(self.time).night;
         let wood = match s.biome { Biome::Foret | Biome::Pinede => 1.0, Biome::Prairie | Biome::Landes => 0.65, Biome::Ocean => 0.0, _ => 0.2 };
         let near = self.mobs.iter().filter(|m| hostile(m.k) && m.dead == 0.0).map(|m| (m.p - self.pl.pos).length()).fold(99.0, f64::min) as f32;
         crate::audio::Mood {
             day, wind: (0.14 + ((e.y as f32 - 90.0) / 90.0).clamp(0.0, 0.75) + 0.2 * (self.pl.vel.length() / 18.0).min(1.0)) * open * (0.3 + 0.7 * sky),
             forest: wood * open * (0.35 + 0.65 * sky), water: (wet as f32 / 16.0).min(1.0) * 0.8, cave: deep, ink: d * open * if self.warded(e) { 0.15 } else { 1.0 } * ((lvl as f64 + 12.0 - e.y) / 14.0).clamp(0.0, 1.0) as f32,
-            under: self.pl.eye_water as u8 as f32, engine: self.helm.map_or(0.0, |i| 0.3 + (self.nefs[i].vel.length() / 21.0).min(0.7)), danger: if self.meta.creative { 0.0 } else { ((14.0 - near) / 9.0).clamp(0.0, 1.0) }, bright: sky, ..Default::default()
+            under: self.pl.eye_water as u8 as f32, engine: self.helm.map_or(0.0, |i| 0.3 + (self.nefs[i].vel.length() / 21.0).min(0.7)), danger: if self.meta.creative { 0.0 } else { ((14.0 - near) / 9.0).clamp(0.0, 1.0) }, bright: sky, rain: self.sky.rain * open, ..Default::default()
         }
     }
     pub fn threat_near(&self, p: DVec3) -> bool {
@@ -851,7 +851,7 @@ impl Game {
         let here = self.pl.pos;
         let first = !self.seeded;
         self.seeded = true;
-        let night = env::ink(self.time).1;
+        let night = self.ink().1;
         for _ in 0..if first { 60 } else { 4 } {
             let a = self.rng.f() * TAU;
             let r = if first { 12.0 + self.rng.f() * 52.0 } else { 30.0 + self.rng.f() * 34.0 };

@@ -41,6 +41,7 @@ pub struct Globals {
     pub extra: Vec4,
     pub lamps: [Vec4; 16],
     pub beacons: [Vec4; 4],
+    pub wx: Vec4,
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, Default, Debug)]
@@ -89,6 +90,7 @@ pub struct Frame {
     pub lantern: Option<(Vec3, f32, Vec3)>,
     pub lamps: Vec<Vec4>,
     pub underwater: bool,
+    pub wx: Vec4,
     pub exposure: f32,
     pub ink: Vec4,
     pub hurt: f32,
@@ -721,7 +723,7 @@ impl Renderer {
             lantern: f.lantern.map_or(Vec4::ZERO, |l| v4(l.0, l.1)), lantern_col: f.lantern.map_or(Vec4::ZERO, |l| v4(l.2, 0.0)),
             misc: Vec4::new(t.w as f32, t.h as f32, f.underwater as u32 as f32, f.exposure),
             ink: Vec4::new(f.ink.x - cam.y as f32, f.ink.y, f.ink.z, s.moon_phase), moon: v4(-s.sun, s.spin), sund: v4(s.sun, 0.0),
-            extra: Vec4::new(f.far_cut, f.hurt, s.clouds, 0.0), lamps, beacons: f.beacons,
+            extra: Vec4::new(f.far_cut, f.hurt, s.clouds, 0.0), lamps, beacons: f.beacons, wx: f.wx,
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
         for (i, c) in casc.iter().enumerate() {

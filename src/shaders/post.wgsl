@@ -104,7 +104,7 @@ fn beams(d: vec3f, full: f32) -> vec3f {
   let e = scene_pos(i.uv, z);
   let full = length(e);
   let d = e / full;
-  let far = min(full, 150.0);
+  let far = min(full, select(150.0, 48.0, g.misc.z > 0.5));
   let jit = fract(52.9829189 * fract(dot(i.pos.xy, vec2f(0.06711056, 0.00583715))));
   var add = vec3f(0.0);
   var tr = 1.0;
@@ -118,9 +118,18 @@ fn beams(d: vec3f, full: f32) -> vec3f {
     let t1_ = (f32(k) + 1.0) / f32(N);
     let t = far * t1_ * t1_;
     let dt = t - prev;
-    let p = d * (prev + dt * jit);
+    let p = d * (prev + dt * select(jit, 0.38 + 0.24 * jit, g.misc.z > 0.5));
     prev = t;
     if (g.misc.z < 0.5) { add += tr * sunk * lit(p) * dt; }
+    else {
+      // rais descendant de la surface
+      let w = wpos(p);
+      let dw = 72.9 - w.y;
+      if (dw > 0.0) {
+        let c = caustic((w.xz + g.sun.xz / max(g.sun.y, 0.25) * dw) * 0.45, g.cam_f.w * 0.6);
+        add += tr * g.sun_col.rgb * vec3f(0.10, 0.55, 0.60) * c * (0.25 + ph) * exp(-dw * 0.045 - t * 0.03) * dt * 0.055;
+      }
+    }
     if (inky) {
       let w = wpos(p);
       let sw = vnoise(w.xz * 0.045 + g.cam_f.w * 0.05) * 5.0 + vnoise3(vec3f(w.xz * 0.16, w.y * 0.22 - g.cam_f.w * 0.16)) * 3.2;
@@ -165,9 +174,9 @@ fn tonemap(x0: vec3f) -> vec3f {
   v = clamp((log2(max(v, vec3f(1e-6))) + 11.4) / 15.4, vec3f(0.0), vec3f(1.0));
   let v2 = v * v; let v4 = v2 * v2;
   v = 15.5 * v4 * v2 - 40.14 * v4 * v + 31.96 * v4 - 6.868 * v2 * v + 0.4298 * v2 + 0.1191 * v - 0.00232;
-  // caractère : contraste et saturation
+  // caractère : contraste et saturation, sans délaver les hautes lumières
   let l = dot(v, vec3f(0.2126, 0.7152, 0.0722));
-  v = l + (pow(max(v, vec3f(0.0)), vec3f(1.12)) - l) * 1.16;
+  v = l + (pow(max(v, vec3f(0.0)), vec3f(1.12)) - l) * 1.24;
   let mi = mat3x3f(1.1969, -0.0529, -0.0530, -0.0980, 1.1519, -0.0980, -0.0990, -0.0990, 1.1511);
   return pow(clamp(mi * v, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
 }
@@ -178,7 +187,7 @@ fn tonemap(x0: vec3f) -> vec3f {
   let vol = textureSampleLevel(t1, s_clamp, uv, 0.0);
   c = c * vol.a + vol.rgb;
   c += textureSampleLevel(t2, s_clamp, uv, 0.0).rgb * 0.30;
-  if (g.misc.z > 0.5) { c = c * vec3f(0.42, 0.80, 0.92); }
+  if (g.misc.z > 0.5) { c = c * vec3f(0.80, 0.97, 1.0); }
   let q = i.uv - 0.5;
   let vig = dot(q, q);
   c *= 1.0 - vig * 0.42;

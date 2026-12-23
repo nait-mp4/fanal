@@ -201,15 +201,15 @@ impl Player {
         self.prev = self.pos;
         let dt = DT;
         let at = |y: f64| w.get(self.pos.x.floor() as i32, (self.pos.y + y).floor() as i32, self.pos.z.floor() as i32);
-        let wet = |s: State, y: f64| {
-            id(s) == EAU && {
-                let up = id(at(y + 1.0)) == EAU;
-                up || ((self.pos.y + y).fract() < 0.88 - 0.1 * (meta(s) & 7) as f64)
+        let soak = |s: State, y: f64| {
+            wet(s) && {
+                let up = wet(at(y + 1.0));
+                up || id(s) != EAU || ((self.pos.y + y).fract() < 0.88 - 0.1 * (meta(s) & 7) as f64)
             }
         };
         let was = self.water;
-        self.water = wet(at(0.35), 0.35);
-        self.eye_water = wet(at(EYE), EYE);
+        self.water = soak(at(0.35), 0.35);
+        self.eye_water = soak(at(EYE), EYE);
         if self.water && !was && self.vel.y < -3.0 {
             self.events.push(Ev::Splash(-self.vel.y));
         }
@@ -277,7 +277,7 @@ impl Player {
             self.events.push(Ev::Jump);
         }
         // sortie de l'eau : petit élan contre la berge
-        if self.water && k.jump && moving && self.touching_wall(w, g) && id(at(1.2)) != EAU {
+        if self.water && k.jump && moving && self.touching_wall(w, g) && !wet(at(1.2)) {
             self.vel.y = self.vel.y.max(6.4);
         }
 

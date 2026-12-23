@@ -28,6 +28,7 @@ pub enum Sfx {
     Land(Snd),
     Mob(u8, u8),
     Engine,
+    Thunder,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Drop {
@@ -166,7 +167,7 @@ impl Game {
             }
             d.age += dt;
             let b = p.floor().as_ivec3();
-            let wet = id(self.world.get(b.x, b.y, b.z)) == EAU;
+            let wet = blocks::wet(self.world.get(b.x, b.y, b.z));
             d.v.y += if wet { 6.0 } else { -20.0 } * dt;
             if wet {
                 d.v *= 1.0 - 3.0 * dt;
@@ -295,7 +296,7 @@ impl Game {
     }
     /// La marée d'encre recouvre-t-elle ce point à découvert ?
     pub fn in_ink(&self, p: DVec3) -> bool {
-        let (lvl, d) = env::ink(self.time);
+        let (lvl, d) = self.ink();
         let b = p.floor().as_ivec3();
         d > 0.35 && p.y < lvl as f64 - 0.4 && !self.warded(p) && self.world.sky_light(b.x, b.y, b.z) >= 6
     }
@@ -569,7 +570,7 @@ impl Game {
             for _ in 0..500 {
                 let p = c + IVec3::new(self.rng.int(-24, 24), self.rng.int(-6, 6), self.rng.int(-24, 24));
                 let s = self.world.get(p.x, p.y, p.z);
-                if id(s) == BLE && meta(s) < 3 && self.rng.f() < 0.35 {
+                if id(s) == BLE && meta(s) < 3 && self.rng.f() < 0.35 + 0.35 * self.sky.rain {
                     self.world.set(p.x, p.y, p.z, s + 0x100);
                 }
             }

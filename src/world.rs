@@ -496,7 +496,7 @@ fn worker(q: Arc<Queue>, tx: Sender<Done>, gen: Gen, store: Arc<Store>) {
 fn extra(s: State) -> u16 {
     match id(s) {
         FEUILLES_AUBIER..=FEUILLES_SAULE => 1,
-        EAU => 1,
+        EAU | ALGUE | CORAIL => 1,
         _ => 0,
     }
 }

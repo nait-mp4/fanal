@@ -21,6 +21,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "betes" => betes(b),
         "phare" => phare(b),
         "nef" => nef(b),
+        "temps" => temps(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -635,6 +636,52 @@ fn nef(b: &mut Bot) {
         let none = b.g().nefs.is_empty();
         b.check("la nef amarrée est toujours là après rechargement", s && none);
     }
+}
+/// Météo : fréquence, première journée claire, toits étanches, encre lavée, foudre, eau autour des algues.
+fn temps(b: &mut Bot) {
+    use crate::meteo::trouble;
+    let s = crate::gen::seed_from("fanal");
+    let n = 20000;
+    let wet = (0..n).filter(|i| trouble(s, *i as f64 * 6.0) > 0.25).count() as f32 / n as f32;
+    b.check(&format!("il pleut {:.0} % du temps", wet * 100.0), (0.10..0.40).contains(&wet));
+    let first = (0..90).all(|i| trouble(s, i as f64 * 10.0) == 0.0);
+    b.check("la première journée est claire", first);
+    let g = Game::create("Essai temps", "fanal", false, 5);
+    b.a.play(g);
+    b.g().no_spawn = true;
+    b.load();
+    b.g().mobs.clear();
+    b.g().time = env_time(1, 12.0);
+    let p = arena(b, 8);
+    // un toit de planches sur la moitié du terrain
+    for z in -4..=4 { for x in 0..=4 { b.g().world.set(p.x + x, p.y + 4, p.z + z, PL_AUBIER as u16); } }
+    b.g().sky.force = Some(1.0);
+    b.hold(&[], 1.0);
+    let (t0, t1) = (b.g().top_at(p.x + 2, p.z), b.g().top_at(p.x - 3, p.z));
+    b.check(&format!("le toit arrête la pluie ({t0:?}), le pré la reçoit ({t1:?})"), t0 == Some(p.y + 4) && t1 == Some(p.y - 1));
+    let w = b.g().sky.wet;
+    b.check("le sol se mouille", w > 0.9);
+    b.g().time = env_time(1, 23.0);
+    let a = b.g().ink();
+    b.g().sky.force = Some(0.0);
+    b.hold(&[], 0.1);
+    let c0 = b.g().ink();
+    b.check(&format!("la pluie abaisse l'encre ({:.1} contre {:.1})", a.0, c0.0), a.0 < c0.0 - 3.0);
+    b.g().sky.force = Some(1.0);
+    b.hold(&[], 0.1);
+    b.g().strike_bolt();
+    let f = b.g().sky.flash;
+    b.hold(&[], 1.0);
+    let e = b.g().sky.flash;
+    b.check("un éclair illumine puis s'éteint", f == 1.0 && e < 1.0);
+    // une algue arrachée laisse l'eau
+    let q = p + IVec3::new(-3, 0, 3);
+    for z in -1..=1 { for x in -1..=1 { b.g().world.set(q.x + x, q.y - 1, q.z + z, EAU as u16); b.g().world.set(q.x + x, q.y - 2, q.z + z, SABLE as u16); } }
+    let q = q - IVec3::Y;
+    b.g().world.set(q.x, q.y, q.z, ALGUE as u16);
+    b.g().break_block(q, ALGUE as u16);
+    let k = id(b.g().world.get(q.x, q.y, q.z));
+    b.check("une algue arrachée laisse l'eau", k == EAU);
 }
 fn c_of(p: IVec3) -> DVec3 {
     c(p)

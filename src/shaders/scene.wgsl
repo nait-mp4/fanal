@@ -10,7 +10,7 @@ fn ray(ndc: vec2f) -> vec3f {
 }
 fn sky_full(d: vec3f) -> vec3f {
   var c = sky_base(d);
-  let night = g.glow.w;
+  let night = g.glow.w * (1.0 - 0.95 * max(g.wx.x, g.wx.y));
   let up = smoothstep(-0.02, 0.12, d.y);
   if (night > 0.01 && d.y > -0.02) {
     // étoiles accrochées à une grille cubique tournante
@@ -52,6 +52,15 @@ fn sky_full(d: vec3f) -> vec3f {
     }
   }
   c += vec3f(0.20, 0.26, 0.42) * pow(max(md, 0.0), 60.0) * 0.35 * night;
+  // arc-en-ciel, à l'opposé du soleil
+  if (g.wx.w > 0.01 && night < 0.5) {
+    let a = acos(clamp(dot(d, -g.sund.xyz), -1.0, 1.0));
+    let q = (a - 0.70) / 0.050;
+    if (q > -0.3 && q < 1.3) {
+      let col = clamp(vec3f(1.0 - abs(q - 1.0) * 2.4, 1.0 - abs(q - 0.55) * 2.6, 1.0 - abs(q - 0.15) * 2.4), vec3f(0.0), vec3f(1.0));
+      c += col * col * g.wx.w * 0.42 * (1.0 - night) * smoothstep(-0.02, 0.10, d.y);
+    }
+  }
   // nuages : deux nappes éclairées par la lumière dominante
   if (d.y > 0.015) {
     let cp = wpos(vec3f(0.0)).xz;
@@ -67,7 +76,10 @@ fn sky_full(d: vec3f) -> vec3f {
   }
   return c;
 }
-@fragment fn fs_sky(i: FS) -> @location(0) vec4f { return vec4f(sky_full(ray(i.ndc)), 1.0); }
+@fragment fn fs_sky(i: FS) -> @location(0) vec4f {
+  if (g.misc.z > 0.5) { return vec4f(sea_col(ray(i.ndc)), 1.0); }
+  return vec4f(sky_full(ray(i.ndc)), 1.0);
+}
 
 // --- terrain lointain
 struct FO { @builtin(position) pos: vec4f, @location(0) rel: vec3f, @location(1) col: vec3f };

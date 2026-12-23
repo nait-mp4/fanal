@@ -11,6 +11,7 @@ struct Globals {
   moon: vec4f, sund: vec4f, extra: vec4f, // extra: rayon chargé, dégâts, nuages, visée
   lamps: array<vec4f, 16>,
   beacons: array<vec4f, 4>,           // phares allumés : position relative du foyer, force
+  wx: vec4f,                          // pluie, neige, sol mouillé, arc-en-ciel
 };
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(0) @binding(1) var t_alb: texture_2d_array<f32>;
@@ -62,9 +63,23 @@ fn sky_base(d: vec3f) -> vec3f {
   // bande d'ombre opposée au soleil au crépuscule
   return c * (1.0 - 0.25 * smoothstep(0.0, -0.25, d.y));
 }
+/// Réseau de lumière dansant sur les fonds.
+fn caustic(p: vec2f, t: f32) -> f32 {
+  let a = vnoise(p * 0.75 + vec2f(t * 0.35, t * 0.22) + vnoise(p * 0.5 - t * 0.2) * 1.6);
+  let b = vnoise(p * 0.75 * vec2f(-1.0, 1.0) + vec2f(-t * 0.28, t * 0.31) + 9.0 + vnoise(p * 0.6 + t * 0.17) * 1.6);
+  let r = 1.0 - abs(a - b) * 3.2;
+  return pow(max(r, 0.0), 5.0);
+}
+/// Couleur de l'eau au loin, plus sombre vers le fond.
+fn sea_col(d: vec3f) -> vec3f {
+  let dep = clamp(72.9 - f32(g.cam_i.y) - g.cam_f.y, 0.0, 60.0);
+  let up = 0.5 + 0.5 * d.y;
+  return (g.amb.rgb * 0.9 + g.sun_col.rgb * 0.22) * mix(vec3f(0.004, 0.034, 0.070), vec3f(0.030, 0.230, 0.260), up * up * up + 0.06) * exp(-dep * 0.022);
+}
 fn fog_apply(c: vec3f, rel: vec3f) -> vec3f {
   let dist = length(rel);
   let d = rel / max(dist, 0.001);
+  if (g.misc.z > 0.5) { return c * exp(-dist * vec3f(0.048, 0.017, 0.013)) + sea_col(d) * (1.0 - exp(-dist * 0.024)); }
   let y0 = f32(g.cam_i.y) + g.cam_f.y - 72.0;
   // brume plus dense en bas : intégrale analytique
   let k = 0.018;

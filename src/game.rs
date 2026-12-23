@@ -150,6 +150,7 @@ pub struct Game {
     pub nefs: Vec<crate::nef::Nef>,
     pub helm: Option<usize>,
     pub outside: bool,
+    pub sky: crate::meteo::Meteo,
 }
 
 pub fn slug(n: &str) -> String {
@@ -213,7 +214,7 @@ impl Game {
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
             open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0,
             mobs: meta.mobs.iter().map(|s| { let mut m = crate::mobs::Mob::new(s.k, DVec3::from(s.p), s.seed); m.var = s.var; m.hp = s.hp; m.tame = s.tame; m }).collect(),
-            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, near_ph: vec![], ph_t: 0.0, hop: 0.0, nefs: meta.nefs.iter().map(crate::nef::Nef::load).collect(), helm: None, outside: false, meta,
+            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, near_ph: vec![], ph_t: 0.0, hop: 0.0, nefs: meta.nefs.iter().map(crate::nef::Nef::load).collect(), helm: None, outside: false, sky: Default::default(), meta,
         }
     }
     pub fn save(&mut self) {
@@ -346,6 +347,7 @@ impl Game {
         self.furnaces_step(dt);
         self.mobs_step(dt);
         self.nef_fx(dt);
+        self.meteo_step(dt);
         self.ph_t -= dt;
         if self.ph_t < 0.0 {
             self.ph_t = 0.7;
@@ -515,7 +517,8 @@ impl Game {
     }
     pub fn break_block(&mut self, p: IVec3, s: State) {
         self.chips(p, s, 22, None);
-        self.put(p, 0);
+        // une algue arrachée laisse l'eau, pas un trou
+        self.put(p, if id(s) == ALGUE || id(s) == CORAIL { EAU as u16 } else { 0 });
         self.sound(Sfx::Break(blocks::def(s).snd), Some(p.as_dvec3() + DVec3::splat(0.5)), 0.8);
         if id(s) == FOYER {
             self.meta.phares.retain(|q| crate::ruins::foyer(*q) != [p.x, p.y, p.z]);
@@ -783,8 +786,11 @@ impl Game {
         let cam = self.camera(fov);
         let cp = cam.pos;
         let mut parts = vec![];
-        self.select_geo(cp, &mut parts);
+        if show_hand {
+            self.select_geo(cp, &mut parts);
+        }
         self.part_geo(cp, &mut parts);
+        self.meteo_geo(cp, &mut parts);
         let mut ents = vec![];
         self.drop_geo(r, cp, &mut ents);
         self.mob_geo(&r.rigs, cp, &mut ents);
@@ -795,7 +801,9 @@ impl Game {
         if show_hand && !self.outside {
             self.hand(r, &cam, &mut view_ents);
         }
-        let (lvl, dens) = env::ink(self.time);
+        let (lvl, dens) = self.ink();
+        let mut sky = env::sky(self.time);
+        self.sky.apply(&mut sky);
         let gl = self.glow();
         // à bord, le cœur éclaire à défaut de fanal
         let ship = self.helm.or_else(|| self.nefs.iter().position(|n| n.hold().hits(&self.pl.aabb()))).map(|i| { let n = &self.nefs[i]; n.prev.lerp(n.pos, self.alpha as f64) + DVec3::new(0.5, 1.4, 0.5) });
@@ -806,7 +814,7 @@ impl Game {
         let eb = cp.floor().as_ivec3();
         let open = self.world.sky_light(eb.x, eb.y, eb.z) as f32 / 15.0;
         Frame {
-            time: self.clock, sky: env::sky(self.time), lantern,
+            time: self.clock, sky, lantern, wx: self.wx(),
             lamps: self.nef_lamps(cp).into_iter().chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
             underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, open, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
             beacons: self.beacons(cp),
