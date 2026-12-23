@@ -252,7 +252,7 @@ fn build_vol(v: &Vol, org: [i32; 3]) -> MeshOut {
                 if s == 0 {
                     continue;
                 }
-                if emission(f, s)[0] >= 12 {
+                if emission(f, s)[0] >= 12 && (id(s) != RAYON || (x + y + z) % 6 == 0) {
                     out.lamps.push([x + org[0], y + org[1], z + org[2]]);
                 }
                 if op[i] {

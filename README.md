@@ -4,7 +4,7 @@ Survie et construction en voxels, à la première personne. **Ici, la lumière e
 
 ![Le monde de FANAL](captures/v0.7.0-hameau.png)
 
-Chaque nuit, une marée d'encre monte du sol et efface ce qu'elle touche. La lumière la repousse, mais elle fait plus que cela : elle **compose** certains blocs. La *pierre de veille* n'est solide qu'éclairée, la *pierre d'ombre* ne l'est que dans le noir. Une torche déplacée ouvre une porte, une lanterne éteinte retire un pont, un dard de lueur en tend un à distance. Et une construction bâtie autour d'un cœur de nef s'envole.
+Chaque nuit, une marée d'encre monte du sol et efface ce qu'elle touche. La lumière la repousse, mais elle fait plus que cela : elle **compose** certains blocs. La *pierre de veille* n'est solide qu'éclairée, la *pierre d'ombre* ne l'est que dans le noir. Une torche déplacée ouvre une porte, une lanterne éteinte retire un pont, un dard de lueur en tend un à distance. Une *lentille* projette jusqu'à 24 blocs la lumière posée dans son dos : le rayon solidifie, éclaire, chasse l'encre, et se coupe quand quelqu'un le traverse. Et une construction bâtie autour d'un cœur de nef s'envole.
 
 Jeu original écrit en Rust (rendu wgpu : Vulkan ou DirectX 12). Moteur, textures, icônes, police, créatures, sons et interfaces sont produits par le code de ce dépôt. Aucun élément d'un autre jeu.
 
@@ -45,6 +45,14 @@ Les touches sont lues par leur position : ZQSD sur un clavier français, WASD su
 
 Trois phares rallumés attirent quelque chose.
 
+## Bâtir avec la lumière
+
+- **Pierre de veille** : solide éclairée, traversable dans le noir. **Pierre d'ombre** : l'inverse.
+- **Lentille** : posée, elle vise où vous regardez (accroupi, elle vous vise). Elle s'allume dès que son dos reçoit une lumière forte : torche, lanterne, braise, autre rayon, soleil ou fanal porté.
+- **Veilleuse** : s'allume seule à la tombée du jour. Derrière une lentille, elle commande un pont ou une porte qui n'existe que la nuit.
+- Un corps coupe le rayon : une lentille, un couloir et trois pierres de veille au sol font une trappe.
+- **Truelle** : prolonge d'un clic toute la face visée. **Cœur de nef** : fait voler ce qui l'entoure.
+
 ## Compiler et vérifier
 
 ```powershell
@@ -57,6 +65,6 @@ Des robots jouent les scénarios de test avec les vraies touches, dans un dossie
 $env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
 ```
 
-Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir`.
+Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon singe1`.
 
 L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).

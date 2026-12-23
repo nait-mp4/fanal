@@ -31,6 +31,7 @@ ids! {
     CRISTAL=64, LABOUR=65, BLE=66, COEUR=67, SOCLE=68, FOYER=69, GRAVEE=70,
     POUSSE_AUBIER=71, POUSSE_CUIVRE=72, POUSSE_PIN=73, POUSSE_SAULE=74, BRAISE=75, COEUR_AUBE=76,
     LIANE=77, MOUSSE=78, MAGMA=79, AMETHE=80, STALACTITE=81, STALAGMITE=82,
+    LENTILLE=83, VEILLEUSE=84, RAYON=85,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -103,7 +104,7 @@ pub mod tx {
         PORTE_B=63, PORTE_H=64, ECHELLE=65, VOILE=66, OMBRE=67, HERBES=68, FLEUR_A=69, FLEUR_B=70,
         FLEUR_C=71, BUISSON=72, BUISSON_B=73, ROSEAU=74, CHAMPI_P=75, ALGUE=76, CORAIL=77, SEC=78,
         AIG_C=79, AIG_H=80, FOUGERE=81, BRIQUE_ANC=82, CRISTAL=83, LABOUR=84, BLE=85, COEUR=89, SOCLE=90,
-        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, BRAISE=109, AUBE=110, LIANE=111, MOUSSE_H=112, MOUSSE_C=113, MAGMA=114, AMETHE=115, STALAC=116, STALAG=117, COUNT=118,
+        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, BRAISE=109, AUBE=110, LIANE=111, MOUSSE_H=112, MOUSSE_C=113, MAGMA=114, AMETHE=115, STALAC=116, STALAG=117, LENT_F=118, LENT_ON=119, LENT_DOS=120, LENT_C=121, VEIL_ON=122, VEIL_OFF=123, COUNT=124,
     }
 }
 
@@ -141,7 +142,7 @@ pub fn opaque(f: &Flat, s: State) -> bool {
 pub fn emission(f: &Flat, s: State) -> [u8; 3] {
     let i = id(s);
     // une lanterne éteinte ou un fourneau froid n'éclairent pas
-    if (i == LANTERNE && meta(s) & 1 == 1) || (i == FOURNEAU && meta(s) & 8 == 0) || (i == COEUR && meta(s) & 1 == 0) || (i == FOYER && meta(s) & 1 == 0) {
+    if (i == LANTERNE && meta(s) & 1 == 1) || (i == FOURNEAU && meta(s) & 8 == 0) || (i == COEUR && meta(s) & 1 == 0) || (i == FOYER && meta(s) & 1 == 0) || (i == VEILLEUSE && meta(s) & 1 == 0) {
         return [0; 3];
     }
     f.emit[i as usize]
@@ -245,6 +246,9 @@ fn build() -> Vec<Block> {
     set(AMETHE, Block { light: [1, 1, 3], ..cube("Améthe", all(tx::AMETHE), 1.2, Pick, 1, Glass) });
     set(STALACTITE, Block { snd: Stone, ..cross("Stalactite", tx::STALAC) });
     set(STALAGMITE, Block { snd: Stone, ..cross("Stalagmite", tx::STALAG) });
+    set(LENTILLE, cube("Lentille", all(tx::LENT_C), 1.0, Pick, 0, Glass));
+    set(VEILLEUSE, Block { light: [9, 13, 15], ..cube("Veilleuse", all(tx::VEIL_ON), 0.8, Pick, 0, Glass) });
+    set(RAYON, Block { name: "Rayon", light: [13, 12, 9], ..air.clone() });
     v
 }
 
@@ -254,6 +258,11 @@ pub fn face_tex(s: State, face: usize) -> u16 {
     let d = def(s);
     match id(s) {
         FOURNEAU if face == FRONT[(meta(s) >> 4 & 3) as usize] => if meta(s) & 8 != 0 { tx::FOUR_ON } else { tx::FOUR_F },
+        LENTILLE => {
+            let k = (meta(s) >> 4 & 7) as usize;
+            if face == k { if meta(s) & 8 != 0 { tx::LENT_ON } else { tx::LENT_F } } else if face == k ^ 1 { tx::LENT_DOS } else { tx::LENT_C }
+        }
+        VEILLEUSE if meta(s) & 1 == 0 => tx::VEIL_OFF,
         FOYER if meta(s) & 1 == 1 && face != 2 && face != 3 => tx::FOYER_ON,
         _ => d.tex[face],
     }
@@ -348,5 +357,5 @@ pub fn wet(s: State) -> bool {
     matches!(id(s), EAU | ALGUE | CORAIL)
 }
 pub fn replaceable(s: State) -> bool {
-    matches!(id(s), AIR | EAU | HERBES | FOUGERE | BUISSON_SEC | ALGUE | BRAISE)
+    matches!(id(s), AIR | EAU | HERBES | FOUGERE | BUISSON_SEC | ALGUE | BRAISE | RAYON)
 }

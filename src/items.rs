@@ -200,6 +200,8 @@ pub fn recipes() -> &'static [Recipe] {
         r(GRAND_FANAL, 1, true, 2, &[(I(FANAL), 1), (I(ECLAT), 4), (I(L_FER), 2)]);
         r(b::LANTERNE as u16, 2, true, 2, &[(I(L_CUIVRE), 1), (I(b::VERRE as u16), 1), (I(b::TORCHE as u16), 1)]);
         r(TRUELLE, 1, true, 0, &[(I(L_CUIVRE), 2), (BATON_I, 1)]);
+        r(b::LENTILLE as u16, 2, true, 2, &[(I(L_CUIVRE), 2), (I(b::VERRE as u16), 3)]);
+        r(b::VEILLEUSE as u16, 1, true, 2, &[(I(b::LANTERNE as u16), 1), (I(ENCRE), 1)]);
         r(LANCE, 1, true, 0, &[(I(L_CUIVRE), 3), (I(ECLAT), 1), (I(FIBRE), 4), (BATON_I, 2)]);
         r(DARD, 8, false, 0, &[(I(ECLAT), 1), (BATON_I, 2)]);
         r(b::BLOC_LUMINITE as u16, 1, false, 2, &[(I(ECLAT), 4)]);
@@ -288,7 +290,7 @@ pub fn drops(s: b::State, tier: u8, right_tool: bool, rnd: &mut dyn FnMut() -> f
         b::BLE => if b::meta(s) & 3 == 3 { vec![Stack::new(EPI, 1 + (rnd() * 2.0) as u16), Stack::new(GRAINES, 1 + (rnd() * 2.0) as u16)] } else { one(GRAINES) },
         b::PORTE => if b::meta(s) & 1 == 0 { one(i as u16) } else { vec![] },
         b::LIANE => if rnd() < 0.3 { one(LUEUR) } else { one(i as u16) },
-        b::EAU | b::BRAISE | b::SOCLE | b::FOYER | b::AIR => vec![],
+        b::EAU | b::BRAISE | b::SOCLE | b::FOYER | b::AIR | b::RAYON => vec![],
         _ => one(i as u16),
     }
 }
@@ -346,7 +348,7 @@ pub fn pixel(i: u16) -> Option<impl Fn(i32, i32) -> Option<[u8; 3]>> {
     })
 }
 pub fn all() -> Vec<u16> {
-    let mut v: Vec<u16> = (1..=b::STALAGMITE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER, b::BRAISE].contains(&(*i as u8))).collect();
+    let mut v: Vec<u16> = (1..=b::VEILLEUSE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER, b::BRAISE].contains(&(*i as u8))).collect();
     v.extend(BATON..=DARD);
     v.extend(FANAL..=TRUELLE);
     v.extend(OUTILS..OUTILS + 20);

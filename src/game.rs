@@ -54,6 +54,9 @@ pub struct Meta {
     /// lumières que le Léviathan garde encore
     pub levi: [f32; 5],
     pub aubes: Vec<[i32; 3]>,
+    /// lentilles et veilleuses posées
+    #[serde(default)]
+    pub optiques: Vec<[i32; 3]>,
     pub braises: Vec<([i32; 3], f32)>,
 }
 /// Bête paisible conservée avec le monde.
@@ -71,7 +74,7 @@ impl Default for Meta {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], braises: vec![],
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], braises: vec![],
         }
     }
 }
@@ -102,6 +105,7 @@ pub struct Game {
     pub parts: Vec<Particle>,
     pub breaking: Option<(IVec3, f32)>,
     pub truelle: crate::truelle::Truelle,
+    pub optique: crate::optique::Optique,
     cool: f32,
     pub swing: f32,
     pub equip: f32,
@@ -232,7 +236,7 @@ impl Game {
         pl.can_fly = meta.creative;
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
-            parts: vec![], breaking: None, truelle: Default::default(), cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
+            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
             expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
@@ -418,6 +422,7 @@ impl Game {
             self.act(inp, dt);
         }
         self.truelle_step(dt);
+        self.optique_step(dt);
         self.feuilles(dt);
         self.particles(dt);
         self.fov_kick += ((self.pl.sprint as u8 as f32) - self.fov_kick) * (dt * 8.0).min(1.0);
@@ -439,7 +444,7 @@ impl Game {
         let sk = self.world.sky_light(e.x, e.y, e.z) as f32 / 15.0;
         let day = (env::sky(self.time).amb.y / 0.62).clamp(0.0, 1.0);
         let lum = (sk * sk * day).max(self.world.block_light(e.x, e.y, e.z) as f32 / 15.0 * 0.45);
-        let want = 1.28 + 1.5 * (1.0 - lum.sqrt()).powf(1.6);
+        let want = 1.15 + 1.6 * (1.0 - lum.sqrt()).powf(1.6);
         self.open_s += ((sk * 3.0).min(1.0) - self.open_s) * (dt * 1.2).min(1.0);
         self.expo += (want - self.expo) * (dt * 1.4).min(1.0);
     }
@@ -643,6 +648,9 @@ impl Game {
             }
             Kind::Bed | Kind::Chest => r << 4,
             _ if b == FOURNEAU => r << 4,
+            // la lentille vise où l'on regarde ; accroupi, elle vise le joueur
+            _ if b == LENTILLE => (crate::optique::vers(self.pl.dir()) ^ (self.pl.sneak > 0.5) as u8) << 4,
+            _ if b == VEILLEUSE => !(0.27..0.73).contains(&env::tod(self.time)) as u8,
             _ if d.sculpt && self.shape > 0 => {
                 let upper = n.y < 0 || (n.y == 0 && at.y > 0.5);
                 let flip = upper && matches!(self.shape, 1 | 2 | 3 | 6 | 7);
@@ -865,6 +873,7 @@ impl Game {
             self.select_geo(cp, &mut parts);
             self.truelle_geo(cp, &mut parts);
         }
+        self.optique_geo(cp, &mut parts);
         self.part_geo(cp, &mut parts);
         self.meteo_geo(cp, &mut parts);
         let mut ents = vec![];

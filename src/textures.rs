@@ -774,6 +774,43 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             }
             q
         }
+        tx::LENT_F | tx::LENT_ON | tx::LENT_DOS | tx::LENT_C => {
+            // boîtier d'ardoise serti de laiton, verre bombé
+            let (ex, ey) = (x.min(31 - x), y.min(31 - y));
+            let edge = ex.min(ey);
+            let mut q = px(ramp(&[0x232a3d, 0x2f3850, 0x3d4866], 0.5 + 0.35 * vn(811, x as f32, y as f32, 6, 6), x, y), 0.6);
+            if edge < 2 { q = Px { s: 0.7, ..px(rgb(if edge == 0 { 0x9a6d36 } else { 0xe0b566 }), 1.4) }; }
+            else if edge == 2 { q = px(rgb(0x181d2c), 0.3); }
+            else if ex < 6 && ey < 6 && ex > 3 && ey > 3 { q = Px { s: 0.7, ..px(rgb(0xc9984a), 1.2) }; }
+            else if t == tx::LENT_C && (14..18).contains(&y) { q = Px { s: 0.7, ..px(rgb(if y == 14 { 0xf0cd84 } else { 0xb98a3e }), 1.0) }; }
+            let d = disc(x, y, 16.0, 16.0, 1.0, 1.0).sqrt();
+            let r = if t == tx::LENT_DOS { 7.0 } else { 11.5 };
+            if t != tx::LENT_C && d < r + 1.6 {
+                q = if d > r { Px { s: 0.7, ..px(rgb(if y < 12 { 0xf0cd84 } else { 0xb98a3e }), 1.2) } } else {
+                    let g = 1.0 - d / r + if (x - 11).pow(2) + (y - 10).pow(2) < 7 { 0.5 } else { 0.0 };
+                    // anneaux de Fresnel
+                    let ring = if (d * 0.9) as i32 % 3 == 0 { -0.12 } else { 0.0 };
+                    match t {
+                        tx::LENT_ON => Px { e: 1.0, s: 0.9, ..px(ramp(&[0xffb84a, 0xffe08c, 0xfffaf0], g + ring + 0.2, x, y), 0.8) },
+                        tx::LENT_DOS => Px { s: 0.9, ..px(ramp(&[0x1c3a44, 0x2f6a74, 0x7fc8c4], g + ring, x, y), 0.6) },
+                        _ => Px { s: 0.95, ..px(ramp(&[0x24505c, 0x4a96a0, 0xb8ece4], g + ring, x, y), 0.8) },
+                    }
+                };
+            }
+            q
+        }
+        tx::VEIL_ON | tx::VEIL_OFF => {
+            let on = t == tx::VEIL_ON;
+            let edge = x < 3 || y < 3 || x > 28 || y > 28;
+            if edge { px(ramp(&[0x2c3550, 0x46527a, 0x7382ac], 0.5 + 0.4 * vn(821, x as f32, y as f32, 5, 5), x, y), 1.2) }
+            else {
+                // croissant de lune dans un verre de nuit
+                let moon = disc(x, y, 15.5, 16.0, 9.0, 9.0) < 1.0 && disc(x, y, 19.5, 13.5, 8.0, 8.0) > 1.0;
+                let star = (x * 7 + y * 13) % 61 == 0;
+                if moon || star { Px { e: if on { 1.0 } else { 0.0 }, s: 0.8, ..px(rgb(if on { 0xeafcff } else { 0x9fb2d6 }), 0.8) } }
+                else { Px { e: if on { 0.55 } else { 0.0 }, s: 0.8, ..px(ramp(if on { &[0x2f6fb0, 0x58a8dc, 0x8fd8f0] } else { &[0x141b34, 0x1e2848, 0x2c3a62] }, 0.4 + 0.5 * vn(822, x as f32, y as f32, 8, 8), x, y), 0.5) } }
+            }
+        }
         tx::BRAISE => {
             let (fx, fy) = (x as f32 - 15.5, y as f32 - 15.5);
             let star = 1.0 / (0.12 + (fx * fy).abs() * 0.09 + (fx * fx + fy * fy) * 0.012);

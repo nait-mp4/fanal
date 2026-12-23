@@ -141,3 +141,17 @@ git worktree add ..\fanal-v0.9.0 v0.9.0; & ..\fanal-v0.9.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.10.0 v0.10.0; & ..\fanal-v0.10.0\Fanal.exe
 ```
+
+## v0.11.0 — La lumière canalisée
+
+- **Heure** : 15:41 · **écoulé** : 2 h 07
+- **Visible** : la **lentille** concentre la lumière reçue dans son dos et la projette en **rayon** jusqu'à 24 blocs. Le rayon est fait de vraie lumière : il compose la pierre de veille au loin, chasse l'encre, passe de lentille en lentille, envoie le soleil au fond d'une grotte, et se coupe quand un corps le traverse. La **veilleuse** s'allume seule à la tombée du jour. De quoi bâtir ponts à distance, portes de nuit et trappes. Seizième étape du carnet. Les **herbes se couchent** autour du promeneur.
+- **Captures en plus** : `captures/v0.11.0-rayon.png`, `captures/v0.11.0-rayon-nuit.png`.
+- **Tests** : les onze scénarios précédents sans échec, plus `--test rayon` 10/10 et un **singe** (`--test singe1`, `singe2`…) qui joue au hasard 45 secondes à toute allure : sur onze passages, plus de 530 000 pas de jeu, 220 voyages et 180 sauvegardes reprises sans plantage ni fuite de mémoire.
+- **Corrigé** : la pierre de veille prenait la teinte verte du biome ; midi un peu trop clair.
+- **Défauts connus** : la lentille vise le long des axes seulement ; un rayon ne traverse pas l'eau ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.11.0 v0.11.0; & ..\fanal-v0.11.0\Fanal.exe
+```

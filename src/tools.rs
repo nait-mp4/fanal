@@ -226,6 +226,19 @@ pub fn run(args: &[String]) -> i32 {
                     }
                 }
             }
+            // démonstration des lentilles sur une dalle devant le joueur
+            if o.has("--lentilles") {
+                let c = g.pl.pos.floor().as_ivec3();
+                let mut p = |x: i32, y: i32, z: i32, s: u16| g.put(c + IVec3::new(x, y, z), s);
+                p(-3, 0, -3, state(LENTILLE, 0));
+                p(-4, 0, -3, TORCHE as u16);
+                p(5, 0, -4, state(LENTILLE, 5 << 4));
+                p(4, 0, -9, state(LENTILLE, 1 << 4));
+                p(-4, 0, -10, state(LENTILLE, 2 << 4));
+                for x in 9..14 { p(x, 0, -3, VOILE as u16); }
+                p(-6, 0, -6, VEILLEUSE as u16);
+                p(7, 0, -7, VEILLEUSE as u16);
+            }
             if let Some(k) = o.nums("--betes") {
                 g.no_spawn = true;
                 g.mobs.clear();
@@ -399,6 +412,7 @@ pub fn run(args: &[String]) -> i32 {
         println!("image entière : {}", pc(&mut all));
         println!("logique       : {}", pc(&mut cpu.iter().map(|c| c.0).collect()));
         println!("envoi dessin  : {}", pc(&mut cpu.iter().map(|c| c.1).collect()));
+        println!("mémoire privée : {:.0} Mio", crate::tests::mem());
         return 0;
     }
     if let Some(t) = o.get("--test") {

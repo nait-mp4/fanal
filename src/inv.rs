@@ -376,6 +376,8 @@ pub fn hint(i: u16) -> Option<&'static str> {
         items::FANAL => "Porté : compose la pierre de veille.",
         items::GRAND_FANAL => "Porté : éclaire à 16 blocs.",
         items::TRUELLE => "Clic droit : prolonge toute la face. Accroupi : une rangée.",
+        x if x == LENTILLE as u16 => "Projette la lumière reçue dans son dos.",
+        x if x == VEILLEUSE as u16 => "S'allume seule à la tombée du jour.",
         items::ENCRE => "Laissée par les créatures de la nuit.",
         x if x == VOILE as u16 => "Solide seulement sous la lumière.",
         x if x == OMBRE as u16 => "Solide seulement dans l'obscurité.",

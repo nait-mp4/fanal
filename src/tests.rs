@@ -27,6 +27,8 @@ pub fn run(b: &mut Bot, name: &str) {
         "partie" => partie(b),
         "grotte" => grotte(b),
         "batir" => batir(b),
+        "rayon" => rayon(b),
+        n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -819,6 +821,193 @@ fn levi(b: &mut Bot) {
     b.load();
     let s = b.g().world.get(q.x, q.y, q.z);
     b.check("posé, il protège 48 blocs, et cela survit au rechargement", !before && w1 && !w2 && kept && id(s) == COEUR_AUBE);
+}
+/// Lentilles et veilleuses : la lumière canalisée.
+fn rayon(b: &mut Bot) {
+    let mut g = Game::create("Essai rayon", "fanal", false, 6);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    b.g().freeze_time = true;
+    b.g().time = env_time(1, 22.0);
+    let p = arena(b, 4);
+    // couloir dégagé en hauteur, loin de tout
+    let o = IVec3::new(p.x, p.y + 60, p.z);
+    for x in -5..=5 { for z in -34..=6 { for y in -1..=4 { b.g().world.set(o.x + x, o.y + y, o.z + z, if y < 0 { ROCHE as u16 } else { 0 }); } } }
+    b.g().pl.pos = o.as_dvec3() + DVec3::new(0.5, 0.01, 2.5);
+    b.g().pl.prev = b.g().pl.pos;
+    b.hold(&[], 0.3);
+    let ray = |b: &mut Bot, k: IVec3| b.g().optique.rais.get(&[k.x, k.y, k.z]).map_or(0, |r| r.len());
+    // posée à la main : elle vise où l'on regarde
+    b.g().inv[0] = Stack::new(LENTILLE as u16, 4);
+    b.g().sel = 0;
+    let l = o + IVec3::new(0, 0, -1);
+    b.look_at(c(l - IVec3::Y) + DVec3::Y * 0.5);
+    b.hold(&[], 0.05);
+    b.mouse(false, 0.02);
+    let s = b.g().world.get(l.x, l.y, l.z);
+    b.hold(&[], 0.3);
+    let r0 = ray(b, l);
+    b.check(&format!("la lentille posée vise au loin (état {s:#x}), éteinte sans lumière : rayon {r0}"), id(s) == LENTILLE && crate::optique::sens(s) != IVec3::ZERO && r0 == 0);
+    b.g().put(l, state(LENTILLE, 5 << 4));
+    // le plein soleil dans le dos suffit
+    b.g().time = env_time(1, 12.0);
+    b.hold(&[], 0.8);
+    let jour = ray(b, l);
+    b.g().time = env_time(1, 22.0);
+    b.hold(&[], 0.8);
+    let nuit = ray(b, l);
+    b.check(&format!("elle projette le soleil de midi ({jour}) et s'éteint la nuit ({nuit})"), jour == 24 && nuit == 0);
+    // une torche dans le dos
+    b.g().put(l + IVec3::Z, TORCHE as u16);
+    b.hold(&[], 0.8);
+    let r = ray(b, l);
+    let lum = b.g().world.block_light(l.x, l.y, l.z - 20);
+    b.check(&format!("torche derrière : rayon de {r} cases, lumière {lum} à 20 blocs"), r == 24 && lum >= 12);
+    // un voile au loin se compose et arrête le rayon
+    let v = l - IVec3::Z * 15;
+    b.g().put(v, VOILE as u16);
+    b.hold(&[], 0.5);
+    let g = b.g().glow();
+    let solid = crate::player::phase_solid(&b.g().world, VOILE as u16, v.x, v.y, v.z, &g);
+    let r = ray(b, l);
+    b.check(&format!("la pierre de veille devient solide à 15 blocs et borne le rayon ({r})"), solid && r == 14);
+    // le joueur coupe le rayon
+    b.g().pl.pos = (l - IVec3::Z * 6).as_dvec3() + DVec3::new(0.5, 0.01, 0.5);
+    b.g().pl.prev = b.g().pl.pos;
+    b.hold(&[], 0.6);
+    let g = b.g().glow();
+    let open = !crate::player::phase_solid(&b.g().world, VOILE as u16, v.x, v.y, v.z, &g);
+    let r = ray(b, l);
+    b.check(&format!("un corps le coupe : rayon {r}, le passage s'ouvre"), open && r <= 6);
+    b.g().pl.pos.x += 3.0;
+    b.g().pl.prev = b.g().pl.pos;
+    b.hold(&[], 0.6);
+    let r = ray(b, l);
+    b.check(&format!("il se rétablit quand on s'écarte ({r})"), r == 14);
+    // relais : une seconde lentille dont le dos est baigné par le premier rayon
+    let m = l - IVec3::Z * 8 + IVec3::X;
+    b.g().put(m, state(LENTILLE, 0));
+    b.hold(&[], 0.6);
+    let r2 = ray(b, m);
+    b.check(&format!("une lentille au bord du rayon le relaie ({r2} cases)"), r2 == 24);
+    // sauvegarde et reprise
+    b.g().save();
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai rayon").expect("monde listé");
+    let g = Game::open(Some(dir), mt, 6);
+    b.a.play(g);
+    b.g().no_spawn = true;
+    b.g().freeze_time = true;
+    b.load();
+    b.hold(&[], 0.5);
+    let (a, e) = (ray(b, l), ray(b, m));
+    b.check(&format!("rayons retrouvés après rechargement ({a}, {e})"), a == 14 && e == 24);
+    // retirer la lentille éteint tout, y compris le relais
+    let s = b.g().world.get(l.x, l.y, l.z);
+    b.g().break_block(l, s);
+    b.hold(&[], 1.0);
+    let mut left = 0;
+    for x in -5..=30 { for z in -34..=6 { left += (id(b.g().world.get(o.x + x, o.y, o.z + z)) == RAYON) as u32; } }
+    let k = ray(b, m);
+    b.check(&format!("lentille retirée : {left} case éclairée, relais {k}"), left == 0 && k == 0);
+    // veilleuse
+    let q = o + IVec3::new(-3, 0, 0);
+    b.g().time = env_time(1, 12.0);
+    b.g().put(l + IVec3::Z, 0);
+    b.g().put(q, VEILLEUSE as u16);
+    b.hold(&[], 0.3);
+    let day = b.g().world.block_light(q.x, q.y + 1, q.z);
+    b.g().time = env_time(1, 22.0);
+    b.hold(&[], 0.4);
+    let night = b.g().world.block_light(q.x, q.y + 1, q.z);
+    b.check(&format!("la veilleuse dort le jour ({day}) et s'allume la nuit ({night})"), day == 0 && night >= 13);
+}
+/// Mémoire vive occupée, en Mio.
+pub fn mem() -> f64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct C { cb: u32, faults: u32, v: [usize; 8] }
+    #[link(name = "kernel32")]
+    extern "system" { fn GetCurrentProcess() -> isize; fn K32GetProcessMemoryInfo(h: isize, c: *mut C, cb: u32) -> i32; }
+    let mut c = C::default();
+    let n = std::mem::size_of::<C>() as u32;
+    c.cb = n;
+    unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, n); }
+    // v[1] : espace de travail, v[6] : mémoire privée
+    c.v[6] as f64 / 1_048_576.0
+}
+/// Un singe au clavier : gestes au hasard, longs voyages, sauvegardes et reprises. Rien ne doit casser.
+fn singe(b: &mut Bot, n: u32) {
+    let mut r = crate::noise::Rng::new(n as u64 * 7919);
+    let creative = n % 2 == 0;
+    let name = format!("Singe {n}");
+    let g = Game::create(&name, &format!("singe{n}"), creative, 5);
+    b.a.play(g);
+    b.load();
+    let t0 = std::time::Instant::now();
+    let all = crate::items::all();
+    let keys = [K::KeyW, K::KeyA, K::KeyS, K::KeyD, K::Space, K::ShiftLeft, K::ControlLeft, K::KeyE, K::KeyR, K::KeyL, K::KeyG, K::KeyF, K::KeyJ, K::KeyV, K::KeyC, K::KeyT, K::Escape, K::F1, K::F3, K::Digit1, K::Digit5, K::Digit9];
+    let (mut frames, mut trips, mut saves, mut deaths, mut worst) = (0u32, 0, 0, 0, 0.0f32);
+    let mut bad = vec![];
+    let mut m0 = 0.0;
+    let mut curve = vec![];
+    b.skim = true;
+    while t0.elapsed().as_secs_f32() < 45.0 {
+        let mut i = Input::default();
+        for k in &keys { if r.f() < if matches!(k, K::KeyW) { 0.6 } else { 0.07 } { i.held.insert(*k); i.pressed.push(*k); } }
+        i.lmb = r.f() < 0.45;
+        i.lmb_p = i.lmb;
+        i.rmb = r.f() < 0.35;
+        i.rmb_p = i.rmb;
+        i.mmb_p = r.f() < 0.05;
+        i.wheel = if r.f() < 0.2 { (r.f() * 5.0 - 2.5).round() } else { 0.0 };
+        // la souris évite « Effacer » et « Quitter »
+        if b.a.screen != Screen::Play && b.a.screen != Screen::Pause { b.a.screen = Screen::Play; }
+        i.mouse = (r.f() * 640.0, r.f() * 194.0);
+        i.look = (r.f() * 160.0 - 80.0, r.f() * 90.0 - 45.0);
+        for f in 0..(4.0 + r.f() * 36.0) as u32 {
+            let t = std::time::Instant::now();
+            b.tick(&mut i);
+            if f % 9 == 0 { i.look = (r.f() * 160.0 - 80.0, r.f() * 90.0 - 45.0); }
+            if frames > 200 { worst = worst.max(t.elapsed().as_secs_f32() * 1000.0); }
+            frames += 1;
+        }
+        if b.a.game.is_none() { bad.push("jeu perdu".into()); break; }
+        let g = b.g();
+        let p = g.pl.pos;
+        if !p.is_finite() || p.y < -40.0 || p.y > 2000.0 { bad.push(format!("position {p:?}")); break; }
+        if g.inv.iter().any(|s| s.n > crate::items::max_stack(s.id) && !s.empty()) { bad.push(format!("pile trop haute {:?}", g.inv.iter().find(|s| s.n > crate::items::max_stack(s.id)))); break; }
+        if !g.hp.is_finite() || g.hp > 20.0 || g.food > 20.0 || g.food < 0.0 { bad.push(format!("santé {} faim {}", g.hp, g.food)); break; }
+        if r.f() < 0.10 { let k = (r.f() * 27.0) as usize; let id = all[(r.f() * all.len() as f32) as usize % all.len()]; g.inv[k] = Stack::new(id, crate::items::max_stack(id)); }
+        if r.f() < 0.02 { g.time += 300.0 * r.f() as f64; }
+        if g.hp <= 0.0 { deaths += 1; b.a.game.as_mut().unwrap().respawn(); }
+        if r.f() < 0.012 {
+            trips += 1;
+            let g = b.g();
+            g.pl.pos = DVec3::new((r.f() as f64 - 0.5) * 9000.0, 150.0, (r.f() as f64 - 0.5) * 9000.0);
+            g.pl.prev = g.pl.pos;
+            b.a.screen = Screen::Play;
+            b.load();
+            if trips == 2 { m0 = mem(); }
+            if trips % 6 == 0 { curve.push(mem() as u32); }
+        }
+        if r.f() < 0.008 {
+            saves += 1;
+            b.g().open = None;
+            b.g().save();
+            let (hp, inv) = (b.g().hp, b.g().inv.clone());
+            let Some((dir, m)) = list_worlds().into_iter().find(|w| w.1.name == name) else { bad.push("monde introuvable".into()); break };
+            let g = Game::open(Some(dir), m, 5);
+            b.a.play(g);
+            if b.g().inv != inv || (b.g().hp - hp).abs() > 3.0 { let d: Vec<_> = inv.iter().zip(&b.g().inv).enumerate().filter(|(_, (a, c))| a != c).map(|(i, (a, c))| (i, *a, *c)).collect(); bad.push(format!("reprise différente : santé {hp} -> {}, sac {d:?}", b.g().hp)); break; }
+            b.load();
+        }
+    }
+    let m = mem();
+    b.check(&format!("{} : {frames} pas de jeu, {trips} voyages, {saves} reprises, {deaths} morts, {bad:?}", if creative { "créatif" } else { "survie" }), bad.is_empty() && frames > 1500);
+    b.check(&format!("mémoire : {m0:.0} puis {m:.0} Mio ; pas le plus lent {worst:.0} ms ; courbe {curve:?}"), m0 == 0.0 || m < m0 * 1.8 + 200.0);
 }
 /// Truelle, clic du milieu : les gestes du bâtisseur.
 fn batir(b: &mut Bot) {

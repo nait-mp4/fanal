@@ -74,6 +74,7 @@ impl Game {
         } else if !self.meta.aubes.is_empty() {
             self.meta.aubes.retain(|q| *q != [p.x, p.y, p.z]);
         }
+        self.optique_put(p, s);
         self.world.set(p.x, p.y, p.z, s);
         self.wake(p);
         for d in DIRS {

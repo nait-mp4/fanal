@@ -65,6 +65,15 @@ fn detail(v: DI, ii: u32) -> VO {
   let sway = v.p.w >> 4u & 3u;
   o.rel = org + p;
   if (sway > 0u) { o.rel += wind(wpos(o.rel), select(0.045, 0.075, sway == 1u)); }
+  if (sway == 1u) {
+    // les herbes se couchent et s'écartent autour du promeneur
+    let feet = o.rel + vec3f(0.0, 1.62, 0.0);
+    let r = length(feet.xz);
+    let k = smoothstep(1.75, 0.45, r) * smoothstep(1.9, 1.2, abs(feet.y - 0.4));
+    o.rel.y -= k * 0.74;
+    let away = feet.xz / max(r, 0.05) * k * 0.42;
+    o.rel.x += away.x; o.rel.z += away.y;
+  }
   o.pos = g.vp * vec4f(o.rel, 1.0);
   o.uv = vec2f(v.uv) / 32.0;
   o.light = unpack_light(v.tl.y);
@@ -107,11 +116,11 @@ fn surface(i: VO, front: bool, cut: bool) -> vec3f {
     if (a.a < 0.5) { discard; }
     if ((fl & 2u) != 0u) {
       leaf = 1.0;
-      // herbes et fleurs contre l'œil : elles s'effacent grain par grain
+      // tout contre l'œil, elles s'effacent grain par grain
       let d = length(i.rel);
-      if (d < 1.7 && all(i.cen == vec3f(0.0))) {
+      if (d < 0.75 && all(i.cen == vec3f(0.0))) {
         let q = floor(i.uv * 32.0);
-        if (hash21(q + f32(i.tex) * 7.0) > smoothstep(0.75, 1.6, d)) { discard; }
+        if (hash21(q + f32(i.tex) * 7.0) > smoothstep(0.45, 0.75, d)) { discard; }
       }
     }
   }
@@ -143,6 +152,9 @@ fn presence(i: VO) -> f32 {
 }
 @fragment fn fs_phase(i: VO, @builtin(front_facing) f: bool) -> @location(0) vec4f {
   let pr = presence(i);
+  // le drapeau de teinte distingue ici voile et ombre : il ne doit pas colorer la matière
+  var j = i;
+  j.face = i.face & 0xFFFFFFEFu;
   let q = floor((i.rel + g.cam_f.xyz + vec3f(g.cam_i.xyz & vec3i(255))) * 16.0 + 0.01);
   let n = hash31(q);
   let e = min(fract(i.uv), 1.0 - fract(i.uv));
@@ -157,7 +169,7 @@ fn presence(i: VO) -> f32 {
   }
   if (n > pr * 1.02) { discard; }
   let lum = smoothstep(0.35, 0.0, pr - n) * (1.0 - smoothstep(0.96, 1.0, pr));
-  return vec4f(surface(i, f, false) + col * lum * 2.5, 1.0);
+  return vec4f(surface(j, f, false) + col * lum * 2.5, 1.0);
 }
 
 // --- carte d'ombre

@@ -12,7 +12,7 @@ use crate::ui::*;
 
 pub const CASE: i32 = 64;
 /// (titre, explication)
-pub const PAS: [(&str, &str); 15] = [
+pub const PAS: [(&str, &str); 16] = [
     ("Abattre un arbre", "Mains nues, clic gauche maintenu sur un tronc."),
     ("Tailler une pioche", "Sac (E) : tronc, planches, bâtons, puis l'outil."),
     ("Porter une lumière", "Houille et bâton font une torche. Le fanal attend au pied du premier phare."),
@@ -28,7 +28,10 @@ pub const PAS: [(&str, &str); 15] = [
     ("Marcher sur une île du ciel", "Tout là-haut, un autel garde un trésor."),
     ("Éveiller trois phares", "Chaque phare affaiblit la marée. Quelque chose le sent."),
     ("Rendre l'aube", "Trois phares éveillés, attendez la nuit à ciel ouvert. Un lance-lueur sera utile."),
+    ("Tendre un rayon", "Une lentille projette la lumière posée derrière elle. Pierre de veille devant."),
 ];
+/// Ordre de lecture : l'aube ferme la marche.
+const ORDRE: [usize; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 14];
 pub const CAVEAU: u32 = 1;
 pub const VOL: u32 = 2;
 pub const ILE: u32 = 4;
@@ -57,12 +60,13 @@ impl Game {
             11 => m.flags & VOL != 0,
             12 => m.flags & ILE != 0,
             13 => m.phares.len() >= 3,
+            15 => self.optique.rais.values().any(|r| r.len() >= 6),
             _ => m.flags & AUBE != 0,
         }
     }
     /// Première étape encore à franchir.
     pub fn goal(&self) -> Option<usize> {
-        (0..PAS.len()).find(|i| self.meta.goals >> i & 1 == 0)
+        ORDRE.into_iter().find(|i| self.meta.goals >> i & 1 == 0)
     }
     /// Suivi régulier : étapes, terrain vu, lieux approchés.
     pub fn carnet_step(&mut self) {
@@ -132,8 +136,9 @@ impl BagUi {
     fn etapes(&mut self, ui: &mut Ui, g: &Game, x0: f32, y0: f32, pw: f32) {
         let next = g.goal();
         let mut over = next;
-        for (i, (t, _)) in PAS.iter().enumerate() {
-            let y = y0 + 27.0 + i as f32 * 10.0;
+        for (n, i) in ORDRE.into_iter().enumerate() {
+            let t = PAS[i].0;
+            let y = (y0 + 27.0 + n as f32 * 9.6).round();
             let ok = g.meta.goals >> i & 1 == 1;
             if ui.over(x0 + 10.0, y - 1.0, pw - 20.0, 10.0) { over = Some(i); }
             let c = if ok { [0.62, 0.72, 0.60, 1.0] } else if Some(i) == next { CREAM } else { [0.50, 0.55, 0.68, 1.0] };
