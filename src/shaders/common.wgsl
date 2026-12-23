@@ -10,6 +10,7 @@ struct Globals {
   ink: vec4f,                          // niveau relatif, densité, exposition au ciel, phase
   moon: vec4f, sund: vec4f, extra: vec4f, // extra: rayon chargé, dégâts, nuages, visée
   lamps: array<vec4f, 16>,
+  beacons: array<vec4f, 4>,           // phares allumés : position relative du foyer, force
 };
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(0) @binding(1) var t_alb: texture_2d_array<f32>;

@@ -520,6 +520,10 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
         vitals(ui, g, cx, h - 37.0);
     }
     tide(ui, g);
+    compass(ui, g);
+    if g.hop > 0.0 {
+        ui.rect(0.0, 0.0, w, h, [1.0, 0.93, 0.75, g.hop.min(1.0)]);
+    }
     for (i, (s, l)) in g.picked.iter().rev().enumerate() {
         let a = l.min(1.0);
         let y = h - 22.0 - i as f32 * 13.0;
@@ -612,6 +616,45 @@ fn tide(ui: &mut Ui, g: &Game) {
     let k = (0.5 + rel / 40.0).clamp(0.02, 1.0);
     ui.grad(x + 1.0, y + 1.0 + (h - 2.0) * (1.0 - k), 4.0, (h - 2.0) * k, [0.50, 0.40, 0.95, al], [0.14, 0.09, 0.30, al]);
     ui.rect(x - 3.0, y + h * 0.5, 12.0, 1.0, [1.0, 0.95, 0.8, al]);
+}
+/// Ruban d'orientation : points cardinaux, phares proches, point de retour.
+fn compass(ui: &mut Ui, g: &Game) {
+    let cx = (ui.w / 2.0).round();
+    let (half, y) = (92.0, 6.0);
+    ui.grad(cx - half, y, half, 12.0, [0.04, 0.06, 0.12, 0.0], [0.04, 0.06, 0.12, 0.0]);
+    ui.rect(cx - half, y + 11.0, half * 2.0, 1.0, hex(0xd9a441, 0.45));
+    ui.rect(cx, y + 9.0, 1.0, 5.0, BRASS);
+    let px = |a: f32| { let d = (a - g.pl.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI; (d.abs() < 1.25).then(|| (cx - d / 1.25 * half, 1.0 - (d.abs() / 1.25).powi(3))) };
+    for (i, n) in ["N", "O", "S", "E"].iter().enumerate() {
+        if let Some((x, a)) = px(i as f32 * std::f32::consts::FRAC_PI_2) { ui.center(x, y, n, [0.95, 0.93, 0.86, 0.9 * a]); }
+        for k in 1..6 { if let Some((x, a)) = px((i as f32 + k as f32 / 6.0) * std::f32::consts::FRAC_PI_2) { ui.rect(x.round(), y + 8.0, 1.0, 3.0, [0.95, 0.93, 0.86, 0.35 * a]); } }
+    }
+    let to = |p: [f64; 3]| ((-(p[0] - g.pl.pos.x)) as f32).atan2(-(p[2] - g.pl.pos.z) as f32);
+    let dist = |p: [f64; 3]| (p[0] - g.pl.pos.x).hypot(p[2] - g.pl.pos.z);
+    let s = g.meta.spawn;
+    if dist(s) > 12.0 {
+        if let Some((x, a)) = px(to(s)) {
+            let x = x.round();
+            ui.rect(x - 2.0, y + 14.0, 5.0, 3.0, [0.62, 0.86, 0.80, a]);
+            ui.rect(x - 1.0, y + 13.0, 3.0, 1.0, [0.62, 0.86, 0.80, a]);
+        }
+    }
+    let mut dark = 0;
+    for (p, lit) in &g.near_ph {
+        let q = [p[0] as f64 + 0.5, 0.0, p[2] as f64 + 0.5];
+        // les trois phares éteints les plus proches suffisent à guider
+        if !lit { dark += 1; if dark > 3 { continue; } }
+        let d = dist(q);
+        if d < 7.0 { continue; }
+        if let Some((x, a)) = px(to(q)) {
+            let x = x.round();
+            let c = if *lit { hex(0xffd76a, a) } else { hex(0x9fb0d0, 0.85 * a) };
+            ui.rect(x, y + 14.0, 1.0, 2.0, c);
+            ui.rect(x - 1.0, y + 16.0, 3.0, 5.0, c);
+            ui.rect(x - 2.0, y + 21.0, 5.0, 1.0, c);
+            if (x - cx).abs() < 14.0 { ui.center(cx, y + 24.0, &format!("{:.0}", d), [c[0], c[1], c[2], a]); }
+        }
+    }
 }
 fn death(ui: &mut Ui, g: &Game) -> bool {
     let (w, h) = (ui.w, ui.h);

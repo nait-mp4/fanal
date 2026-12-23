@@ -157,6 +157,9 @@ impl BagUi {
     pub fn show(&mut self, ui: &mut Ui, g: &mut Game, inp: &Input, open: Open) {
         let (w, h) = (ui.w, ui.h);
         ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.45));
+        if let Open::Phare(p) = open {
+            return self.voyage(ui, g, inp, p);
+        }
         let mut tip = None;
         let (lw, rw, ph) = (182.0, 200.0, 172.0);
         let x0 = ((w - lw - rw - 6.0) / 2.0).floor();
@@ -235,6 +238,31 @@ impl BagUi {
         }
     }
 
+    /// Liste des phares éveillés.
+    fn voyage(&mut self, ui: &mut Ui, g: &mut Game, inp: &Input, p: glam::IVec3) {
+        let (pw, ph) = (250.0, 190.0);
+        let (x0, y0) = (((ui.w - pw) / 2.0).floor(), ((ui.h - ph) / 2.0).floor());
+        ui.panel(x0, y0, pw, ph);
+        let here = [p.x, p.y - crate::ruins::HAUT - 1, p.z];
+        ui.text(x0 + 12.0, y0 + 10.0, &format!("PHARE DE {}", crate::ruins::nom(here).to_uppercase()), BRASS);
+        ui.text(x0 + 12.0, y0 + 24.0, "La lumière porte loin. Voyager vers :", DIM);
+        let mut l: Vec<[i32; 3]> = g.meta.phares.iter().copied().filter(|q| *q != here).collect();
+        l.sort_by_key(|q| (q[0] - p.x).pow(2) as i64 + (q[2] - p.z).pow(2) as i64);
+        if l.is_empty() {
+            ui.text(x0 + 12.0, y0 + 48.0, "Aucun autre phare n'est encore éveillé.", CREAM);
+            ui.text(x0 + 12.0, y0 + 62.0, "Suivez les tours sur la boussole.", DIM);
+        }
+        self.scroll = (self.scroll - inp.wheel as i32).clamp(0, (l.len() as i32 - 7).max(0));
+        for (i, q) in l.iter().skip(self.scroll as usize).take(7).enumerate() {
+            let d = ((q[0] - p.x) as f32).hypot((q[2] - p.z) as f32);
+            let a = ((q[0] - p.x) as f32).atan2(-(q[2] - p.z) as f32);
+            let dir = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"][((a / std::f32::consts::TAU * 8.0).round() as i32).rem_euclid(8) as usize];
+            if ui.button(x0 + 12.0, y0 + 42.0 + i as f32 * 19.0, pw - 24.0, 16.0, &format!("{} · {:.0} blocs, {dir}", crate::ruins::nom(*q), d), true) {
+                g.travel(*q);
+                return;
+            }
+        }
+    }
     fn catalogue(&mut self, ui: &mut Ui, g: &mut Game, inp: &Input, x0: f32, y0: f32, lw: f32, tip: &mut Option<Stack>) {
         ui.text(x0 + 10.0, y0 + 9.0, "CATALOGUE", BRASS);
         let list = items::all();

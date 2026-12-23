@@ -52,13 +52,15 @@ pub fn run(args: &[String]) -> i32 {
     let size = o.nums("--size").unwrap_or(vec![1920.0, 1080.0]);
     let (w, h) = (size[0] as u32, size[1] as u32);
     let inst = Renderer::instance();
-    let mut r = match Renderer::new(&inst, None) {
+    let r = match Renderer::new(&inst, None) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("{e}");
             return 1;
         }
     };
+    // le système rend la mémoire graphique : inutile d'attendre la file à la fermeture
+    let mut r = std::mem::ManuallyDrop::new(r);
     println!("carte : {}", r.adapter_name);
     let mut a = App::new(&mut r, false);
     if let Some(p) = o.get("--icones") {
@@ -94,6 +96,14 @@ pub fn run(args: &[String]) -> i32 {
         let r = render(&format!("{p}/betes.wav"), 36.0, &|_| mute, &cues).unwrap();
         println!("bêtes : crête {:.2}, moyenne {:.3}", r.0, r.1);
         return n;
+    }
+    if o.has("--ruines") {
+        let g = Gen { seed: o.get("--graine").map_or(1, |s| s.parse().unwrap_or_else(|_| seed_from(s))) };
+        println!("départ {:?}", g.spawn());
+        println!("premier phare {:?}", crate::ruins::first(&g));
+        for p in crate::ruins::phares(&g, 0, 0, 1200) { println!("phare {:?} {}", p, crate::ruins::nom(p)); }
+        for p in crate::ruins::liste(&g, 0, 0) { println!("{p}"); }
+        return 0;
     }
     if let Some(p) = o.get("--carte") {
         // carte vue du ciel : 1 pixel = 4 blocs
@@ -202,6 +212,12 @@ pub fn run(args: &[String]) -> i32 {
                 crate::mobs::parade(g, &k, o.nums("--allure").map_or(0.0, |a| a[0] as f32));
                 if !o.has("--vivant") { g.mob_acc = -1e9; }
             }
+            if o.has("--phare") {
+                // premier phare, allumé
+                let f = crate::ruins::first(&g.world.gen);
+                g.meta.phares.push(f);
+                g.phares_step();
+            }
             let p = IVec3::new(0, 0, 0);
             match o.get("--ecran") {
                 Some("sac") => g.open = Some(Open::Bag),
@@ -260,7 +276,7 @@ pub fn run(args: &[String]) -> i32 {
 
 /// Joueur automatique : passe par les mêmes entrées que la fenêtre.
 pub struct Bot {
-    pub r: Renderer,
+    pub r: std::mem::ManuallyDrop<Renderer>,
     pub a: App,
     pub w: u32,
     pub h: u32,

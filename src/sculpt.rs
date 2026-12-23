@@ -90,7 +90,19 @@ fn sculpt(lo: [i32; 3], hi: [i32; 3], scale: f32, seed: u32, f: F) -> Part {
 
 /// Tous les modèles, dans l'ordre de `mobs::Kind` (les variantes suivent leur espèce).
 pub fn all() -> Vec<Vec<Part>> {
-    vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff)]
+    vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare()]
+}
+
+pub const PHARE: usize = 10;
+/// Silhouette lointaine d'un phare, un voxel par bloc.
+fn phare() -> Vec<Part> {
+    let v = sculpt([-8, -10, -8], [8, 40, 8], 16.0, 91, &|p, h| {
+        let d = (p.x * p.x + p.z * p.z).sqrt();
+        let y = p.y.floor() as i32;
+        let r = if y < 1 { 8.0 } else if y < 26 { 5.6 } else if y == 26 { 7.4 } else if y < 32 { if p.x.abs() > 3.0 && p.x.abs() < 4.5 && p.z.abs() > 3.0 && p.z.abs() < 4.5 || d < 1.0 && y == 27 { 9.0 } else { 0.0 } } else { [6.6, 5.6, 4.2, 2.6, 0.9, 0.5, 0.5, 0.0][(y - 32) as usize & 7] };
+        (d <= r).then(|| Px(if y >= 32 || y == 26 || y > 0 && y % 9 == 0 { mixc(0x3f8f7c, 0x6fb79c, h) } else { mixc(0x5a5a70, 0x77778e, h) }, 0, false))
+    });
+    vec![v]
 }
 
 /// Ruminant couvert de mousse et de fleurs. Parties : corps, tête, oreilles, pattes ×1, queue.

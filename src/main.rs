@@ -10,6 +10,7 @@ mod input;
 mod items;
 mod mesh;
 mod audio;
+mod phares;
 mod mobs;
 mod sculpt;
 mod models;
@@ -294,4 +295,6 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(1);
     }
+    // les mondes sont déjà enregistrés : sortie immédiate, sans attendre la carte graphique
+    std::process::exit(0);
 }

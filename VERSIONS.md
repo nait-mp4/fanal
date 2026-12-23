@@ -47,3 +47,15 @@ git worktree add ..\fanal-v0.2.0 v0.2.0; & ..\fanal-v0.2.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.3.0 v0.3.0; & ..\fanal-v0.3.0\Fanal.exe
 ```
+
+## v0.4.0 — La lumière est une matière
+
+- **Heure** : 14:35 · **écoulé** : 1 h 01
+- **Visible** : la mécanique maîtresse. Des **phares éteints** jalonnent le monde, le premier à 74 blocs du départ. Leur escalier est rompu : les marches manquantes, en **pierre de veille**, n'existent que si vous portez une lumière. Quatre éclats de luminite rallument le foyer : ses faisceaux balaient la nuit, l'encre recule à 96 blocs, les bêtes d'encre fondent, et l'on voyage d'un phare éveillé à l'autre. Des **caveaux** fermés par une dalle d'ombre, solide dans le noir, qui cède à la lumière. Autels sur les îles suspendues. Boussole, conseils de départ, silhouettes des phares à l'horizon.
+- **Tests** : `--test base` 14/14, `--test survie` 19/19, `--test betes` 11/11, `--test phare` 11/11 (un robot échoue à grimper sans lumière à 5 blocs, atteint le sommet avec le fanal, rallume, vérifie le reflux de l'encre sur 400 points, voyage, traverse la dalle d'ombre, recharge).
+- **Défauts connus** : les vestiges n'apparaissent que dans les régions créées depuis cette version ; herbes hautes trop pâles de près ; horizon laiteux en fin de journée.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.4.0 v0.4.0; & ..\fanal-v0.4.0\Fanal.exe
+```

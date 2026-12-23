@@ -28,7 +28,7 @@ ids! {
     ETABLI=41, FOURNEAU=42, COFFRE=43, COUCHE=44, TORCHE=45, LANTERNE=46, PORTE=47, ECHELLE=48,
     VOILE=49, OMBRE=50, HERBES=51, FLEUR_A=52, FLEUR_B=53, FLEUR_C=54, BUISSON=55, ROSEAU=56,
     CHAMPI_PETIT=57, ALGUE=58, CORAIL=59, BUISSON_SEC=60, AIGUILLON=61, FOUGERE=62, BRIQUE_ANC=63,
-    CRISTAL=64, LABOUR=65, BLE=66, COEUR=67, SOCLE=68,
+    CRISTAL=64, LABOUR=65, BLE=66, COEUR=67, SOCLE=68, FOYER=69, GRAVEE=70,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -101,7 +101,7 @@ pub mod tx {
         PORTE_B=63, PORTE_H=64, ECHELLE=65, VOILE=66, OMBRE=67, HERBES=68, FLEUR_A=69, FLEUR_B=70,
         FLEUR_C=71, BUISSON=72, BUISSON_B=73, ROSEAU=74, CHAMPI_P=75, ALGUE=76, CORAIL=77, SEC=78,
         AIG_C=79, AIG_H=80, FOUGERE=81, BRIQUE_ANC=82, CRISTAL=83, LABOUR=84, BLE=85, COEUR=89, SOCLE=90,
-        FEU=91, METAL=92, FISSURE=93, COUNT=104,
+        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, COUNT=105,
     }
 }
 
@@ -139,7 +139,7 @@ pub fn opaque(f: &Flat, s: State) -> bool {
 pub fn emission(f: &Flat, s: State) -> [u8; 3] {
     let i = id(s);
     // une lanterne éteinte ou un fourneau froid n'éclairent pas
-    if (i == LANTERNE && meta(s) & 1 == 1) || (i == FOURNEAU && meta(s) & 8 == 0) || (i == COEUR && meta(s) & 1 == 0) {
+    if (i == LANTERNE && meta(s) & 1 == 1) || (i == FOURNEAU && meta(s) & 8 == 0) || (i == COEUR && meta(s) & 1 == 0) || (i == FOYER && meta(s) & 1 == 0) {
         return [0; 3];
     }
     f.emit[i as usize]
@@ -230,6 +230,8 @@ fn build() -> Vec<Block> {
     set(BLE, Block { kind: Kind::Crop, ..cross("Blé d'or", tx::BLE) });
     set(COEUR, Block { light: [8, 12, 15], ..cube("Cœur d'aéronef", all(tx::COEUR), 1.5, Pick, 0, Magic) });
     set(SOCLE, cube("Socle", all(tx::SOCLE), -1.0, Pick, 9, Stone));
+    set(FOYER, Block { light: [15, 13, 9], ..cube("Foyer de phare", col(tx::FOYER_C, tx::FOYER_H), -1.0, Pick, 9, Glass) });
+    set(GRAVEE, sc(cube("Pierre gravée", all(tx::GRAVEE), 2.4, Pick, 1, Stone)));
     v
 }
 
@@ -239,6 +241,7 @@ pub fn face_tex(s: State, face: usize) -> u16 {
     let d = def(s);
     match id(s) {
         FOURNEAU if face == FRONT[(meta(s) >> 4 & 3) as usize] => if meta(s) & 8 != 0 { tx::FOUR_ON } else { tx::FOUR_F },
+        FOYER if meta(s) & 1 == 1 && face != 2 && face != 3 => tx::FOYER_ON,
         _ => d.tex[face],
     }
 }

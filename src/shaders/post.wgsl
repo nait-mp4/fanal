@@ -59,6 +59,46 @@ fn lit(p: vec3f) -> f32 {
   let q = g.casc[c] * vec4f(p, 1.0);
   return textureSampleCompareLevel(t_sh, s_cmp, q.xy * vec2f(0.5, -0.5) + 0.5, c, q.z - 0.001);
 }
+/// 1 = zone protégée par un phare allumé.
+fn ward(p: vec3f) -> f32 {
+  var c = 0.0;
+  for (var j = 0; j < 4; j++) {
+    let B = g.beacons[j];
+    if (B.w > 0.0) { c = max(c, smoothstep(104.0, 88.0, distance(p.xz, B.xyz.xz)) * min(B.w * 2.0, 1.0)); }
+  }
+  return c;
+}
+/// Faisceaux tournants des phares et éclat de leur foyer.
+fn beams(d: vec3f, full: f32) -> vec3f {
+  var o = vec3f(0.0);
+  let night = 0.10 + 0.90 * g.glow.w;
+  for (var j = 0; j < 4; j++) {
+    let B = g.beacons[j];
+    if (B.w <= 0.0) { continue; }
+    let L = length(B.xyz);
+    let vis = smoothstep(-6.0, 0.0, full - L);
+    // de près, l'éclat s'efface pour laisser voir la salle
+    let near = 0.05 + 0.95 * smoothstep(9.0, 48.0, L);
+    let ang = acos(clamp(dot(d, B.xyz / L), -1.0, 1.0));
+    o += vec3f(1.0, 0.78, 0.42) * vis * near * B.w * (0.55 * exp(-ang * ang * 5200.0 / (1.0 + 900.0 / (L * L) * 60.0)) + 0.035 / (1.0 + ang * ang * 900.0)) * (0.25 + 0.75 * night);
+    for (var s = 0; s < 2; s++) {
+      let a = g.cam_f.w * 0.32 + f32(j) * 1.7 + f32(s) * 3.14159;
+      let u = normalize(vec3f(cos(a), 0.035, sin(a)));
+      // plus courte distance entre le regard et le faisceau
+      let b = dot(d, u);
+      let de = max(1.0 - b * b, 1e-4);
+      let db = dot(d, B.xyz); let ub = dot(u, B.xyz);
+      var q = clamp((b * db - ub) / de, 0.0, 460.0);
+      var t = clamp(dot(B.xyz + u * q, d), 0.0, full);
+      q = clamp(dot(d * t - B.xyz, u), 0.0, 460.0);
+      let r = distance(d * t, B.xyz + u * q);
+      let w = 0.9 + q * 0.028;
+      let x = r / w;
+      o += vec3f(1.0, 0.80, 0.48) * near * B.w * night * exp(-x * x * 1.6) * 0.34 / (1.0 + q * 0.011) * min(1.0 / sqrt(de), 3.0) * smoothstep(460.0, 90.0, q);
+    }
+  }
+  return o;
+}
 @fragment fn fs_vol(i: FS) -> @location(0) vec4f {
   let z = textureLoad(t0, vec2i(i.uv * vec2f(textureDimensions(t0))), 0).r;
   let e = scene_pos(i.uv, z);
@@ -92,6 +132,7 @@ fn lit(p: vec3f) -> f32 {
           let L = g.lamps[j];
           if (L.w > 0.0) { clear = max(clear, smoothstep(L.w, L.w * 0.45, distance(p, L.xyz))); }
         }
+        clear = max(clear, ward(p));
         if (g.lantern.w > 0.1) { clear = max(clear, smoothstep(g.lantern.w, g.lantern.w * 0.4, distance(p, g.lantern.xyz))); }
         let edge = clear * (1.0 - clear) * 4.0;
         dens *= 1.0 - clear;
@@ -107,13 +148,13 @@ fn lit(p: vec3f) -> f32 {
     let h = g.ink.x - 1.5;
     let th = h / d.y;
     if (h < 0.0 && th < full && th > far * 0.6) {
-      let a = exp(-(full - max(th, far)) * g.ink.y * 0.22);
+      let a = max(exp(-(full - max(th, far)) * g.ink.y * 0.22), ward(d * max(th, far)));
       let hz = clamp(th / 700.0, 0.0, 1.0);
       add += tr * (1.0 - a) * mix(vec3f(0.030, 0.018, 0.075), sky_base(vec3f(d.x, 0.02, d.z)) * 0.7, hz);
       tr *= a;
     }
   }
-  return vec4f(add, tr);
+  return vec4f(add + beams(d, full) * mix(0.5, 1.0, tr), tr);
 }
 
 // --- image finale : t0 scène, t1 volumes, t2 flou

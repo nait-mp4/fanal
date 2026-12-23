@@ -19,6 +19,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "base" => base(b),
         "survie" => survie(b),
         "betes" => betes(b),
+        "phare" => phare(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -142,6 +143,8 @@ fn survie(b: &mut Bot) {
     let g = Game::create("Essai survie", "fanal", false, 5);
     b.a.play(g);
     b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
     let vide = b.g().inv.iter().all(|s| s.empty());
     b.check("on part les mains vides", vide);
     let p = arena(b, 9);
@@ -401,6 +404,136 @@ fn betes(b: &mut Bot) {
     b.hold(&[], 25.0);
     let n = b.g().count(mobs::hostile);
     b.check(&format!("la nuit, elles sortent de l'encre ({n})"), (1..=9).contains(&n));
+}
+/// Mécanique maîtresse : escalier de pierre de veille, foyer, reflux de l'encre, voyage, caveau d'ombre.
+fn phare(b: &mut Bot) {
+    use crate::items as it;
+    use crate::ruins;
+    use crate::survie::Open;
+    let g = Game::create("Essai phare", "fanal", false, 5);
+    b.a.play(g);
+    b.g().no_spawn = true;
+    b.load();
+    b.g().mobs.clear();
+    let f = ruins::first(&b.g().world.gen);
+    let s = b.g().pl.pos;
+    let d = (f[0] as f64 - s.x).hypot(f[2] as f64 - s.z);
+    b.check(&format!("le premier phare est à {d:.0} blocs du départ"), (60.0..150.0).contains(&d));
+    b.g().time = env_time(1, 9.0);
+    let c = DVec3::new(f[0] as f64 + 0.5, f[1] as f64, f[2] as f64 + 0.5);
+    let go = |b: &mut Bot, p: DVec3| {
+        b.g().pl.pos = p;
+        b.g().pl.prev = p;
+        b.g().pl.vel = glam::Vec3::ZERO;
+        b.g().pl.peak = p.y;
+    };
+    go(b, c + DVec3::new(3.0, 1.05, -0.8));
+    b.load();
+    // coffre du pied : le fanal
+    let mut chest = None;
+    for z in -4..=4 { for x in -4..=4 { if id(b.g().world.get(f[0] + x, f[1] + 1, f[2] + z)) == COFFRE { chest = Some(IVec3::new(f[0] + x, f[1] + 1, f[2] + z)); } } }
+    let has = chest.map_or(false, |q| { let s = b.g().world.get(q.x, q.y, q.z); b.g().fill_chest(q, s); b.g().chests[&(q.x, q.y, q.z)].iter().any(|s| s.id == it::FANAL) });
+    b.check("un fanal attend dans le coffre du pied", has);
+    // gravit l'escalier en suivant l'hélice ; renvoie l'altitude atteinte
+    let climb = |b: &mut Bot| -> f64 {
+        let mut best = 0.0f64;
+        let mut a = 0.10f32;
+        let mut stuck = 0;
+        while a < 13.2 && stuck < 90 {
+            let t = a / 13.0 * 2.0 * std::f32::consts::TAU * 0.5 * 2.0;
+            let t = t * 1.0;
+            let p = c + DVec3::new((t.cos() * 3.1) as f64, 0.0, (t.sin() * 3.1) as f64);
+            let me = b.g().pl.pos;
+            let v = DVec3::new(p.x - me.x, 0.0, p.z - me.z);
+            if v.length() < 0.55 { a += 0.25; stuck = 0; continue; }
+            b.g().pl.yaw = (-v.x).atan2(-v.z) as f32;
+            let before = b.g().pl.pos;
+            b.hold(&[K::KeyW], 0.05);
+            if (b.g().pl.pos - before).length() < 0.08 { b.hold(&[K::KeyW, K::Space], 0.12); }
+            stuck += 1;
+            best = best.max(b.g().pl.pos.y - c.y);
+            if b.g().pl.pos.y > c.y + ruins::HAUT as f64 + 0.9 { break; }
+        }
+        best
+    };
+    let h = climb(b);
+    b.check(&format!("sans lumière, les marches manquent (monté de {h:.1})"), h < 8.0);
+    go(b, c + DVec3::new(3.0, 1.05, -0.8));
+    b.g().equipped[1] = Stack::new(it::FANAL, 1);
+    b.g().lit = true;
+    b.hold(&[], 0.4);
+    let h = climb(b);
+    b.check(&format!("fanal en main, elles se composent (monté de {h:.1} sur {})", ruins::HAUT), h > ruins::HAUT as f64 * 0.9);
+    // rallumer
+    let y = ruins::foyer(f);
+    let q = IVec3::new(y[0], y[1], y[2]);
+    go(b, c + DVec3::new(0.0, ruins::HAUT as f64 + 1.05, 2.4));
+    b.hold(&[], 0.4);
+    b.look_at(c_of(q));
+    b.hold(&[], 0.05);
+    b.mouse(false, 0.03);
+    let off = meta(b.g().world.get(q.x, q.y, q.z)) & 1 == 0;
+    b.check("le foyer refuse sans luminite", off);
+    b.g().inv[5] = Stack::new(it::ECLAT, 5);
+    b.hold(&[], 0.4);
+    b.mouse(false, 0.03);
+    let on = meta(b.g().world.get(q.x, q.y, q.z)) & 1 == 1;
+    let left = b.g().inv[5].n;
+    b.check(&format!("quatre éclats le rallument (reste {left})"), on && left == 1);
+    b.hold(&[], 0.5);
+    // protection
+    b.g().time = env_time(1, 23.5);
+    let mut wet = 0;
+    let mut dry = 0;
+    for i in 0..400 {
+        let a = i as f64 * 2.399963;
+        let r = 10.0 * (i as f64).sqrt();
+        let (x, z) = (c.x + a.cos() * r, c.z + a.sin() * r);
+        if !b.g().world.loaded(x as i32, z as i32) { continue; }
+        let p = DVec3::new(x, 74.5, z);
+        if b.g().world.sky_light(x.floor() as i32, 74, z.floor() as i32) < 6 { continue; }
+        let k = b.g().in_ink(p);
+        if r < 90.0 { wet += k as i32; } else if r > 100.0 { dry += k as i32; }
+    }
+    b.check(&format!("l'encre se retire autour du phare (dedans {wet}, au-delà {dry})"), wet == 0 && dry > 0);
+    // voyage
+    let far = b.g().near_ph.iter().map(|p| p.0).find(|p| *p != f).unwrap();
+    b.g().meta.phares.push(far);
+    b.g().time = env_time(2, 9.0);
+    b.g().travel(far);
+    b.load();
+    b.hold(&[], 0.6);
+    let e = (b.g().pl.pos - DVec3::new(far[0] as f64 + 0.5, (far[1] + ruins::HAUT + 1) as f64, far[2] as f64 + 2.5)).length();
+    b.check(&format!("voyage vers {} ({:.0} blocs, écart {e:.2})", ruins::nom(far), ((far[0] - f[0]) as f64).hypot((far[2] - f[2]) as f64)), e < 0.2);
+    // interface ouverte sur un foyer allumé
+    b.g().open = Some(Open::Phare(q));
+    b.hold(&[], 0.1);
+    b.press(K::KeyE);
+    let o = b.g().open;
+    b.check("le panneau de voyage se ferme", o.is_none());
+    // caveau : la dalle d'ombre porte sans lumière, cède avec
+    let l = ruins::liste(&b.g().world.gen, f[0], f[2]);
+    let v: Vec<i32> = l.iter().find(|s| s.starts_with("caveau")).unwrap()[7..].trim_matches(|c| c == '[' || c == ']').split(", ").map(|s| s.trim_matches(['[', ']', ' ']).parse().unwrap()).collect();
+    b.g().lit = false;
+    go(b, DVec3::new(v[0] as f64 + 0.5, v[1] as f64 + 1.02, v[2] as f64 + 0.5));
+    b.load();
+    b.hold(&[], 0.8);
+    let y0 = b.g().pl.pos.y - v[1] as f64;
+    b.g().lit = true;
+    b.hold(&[], 1.6);
+    let y1 = b.g().pl.pos.y - v[1] as f64;
+    b.check(&format!("la dalle d'ombre porte ({y0:.2}) puis cède à la lumière ({y1:.2})"), (y0 - 1.0).abs() < 0.05 && y1 < -5.0);
+    // persistance
+    b.g().save();
+    b.a.game = None;
+    let (dir, m) = list_worlds().into_iter().find(|w| w.1.name == "Essai phare").unwrap();
+    b.a.play(Game::open(Some(dir), m, 5));
+    b.load();
+    let ok = b.g().meta.phares.contains(&f);
+    b.check("le phare reste éveillé après rechargement", ok);
+}
+fn c_of(p: IVec3) -> DVec3 {
+    c(p)
 }
 fn env_time(day: u32, h: f64) -> f64 {
     (day as f64 - 1.0 + h / 24.0) * crate::env::DAY

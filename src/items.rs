@@ -209,6 +209,7 @@ pub fn recipes() -> &'static [Recipe] {
         r(b::PORTE as u16, 1, true, 1, &[(Bois, 6)]);
         r(b::ECHELLE as u16, 4, false, 1, &[(BATON_I, 6)]);
         r(b::BRIQUE_ANC as u16, 4, true, 1, &[(I(b::ARDOISE as u16), 4), (I(L_CUIVRE), 1)]);
+        r(b::GRAVEE as u16, 2, true, 1, &[(I(b::BRIQUE_ANC as u16), 2), (I(L_CUIVRE), 1)]);
         r(b::COUCHE as u16, 1, false, 3, &[(I(FIBRE), 8), (Bois, 3)]);
         r(b::LAINE as u16, 1, false, 3, &[(I(FIBRE), 4)]);
         r(b::LAINE_ROUGE as u16, 2, false, 3, &[(I(b::LAINE as u16), 2), (I(b::FLEUR_A as u16), 1)]);
@@ -237,6 +238,15 @@ pub fn craft(inv: &mut [Stack], r: &Recipe) -> Stack {
     r.out
 }
 
+/// Retire `n` objets répondant au critère.
+pub fn take(inv: &mut [Stack], f: &dyn Fn(u16) -> bool, n: u32) {
+    let mut left = n as u16;
+    for s in inv.iter_mut() {
+        if left > 0 && !s.empty() && f(s.id) {
+            left -= s.take(left).n;
+        }
+    }
+}
 /// Regroupe et trie un inventaire.
 pub fn sort(inv: &mut [Stack]) {
     let mut v: Vec<Stack> = inv.iter_mut().map(std::mem::take).filter(|s| !s.empty()).collect();
@@ -274,7 +284,7 @@ pub fn drops(s: b::State, tier: u8, right_tool: bool, rnd: &mut dyn FnMut() -> f
         }
         b::BLE => if b::meta(s) & 3 == 3 { vec![Stack::new(EPI, 1 + (rnd() * 2.0) as u16), Stack::new(GRAINES, 1 + (rnd() * 2.0) as u16)] } else { one(GRAINES) },
         b::PORTE => if b::meta(s) & 1 == 0 { one(i as u16) } else { vec![] },
-        b::EAU | b::SOCLE | b::AIR => vec![],
+        b::EAU | b::SOCLE | b::FOYER | b::AIR => vec![],
         _ => one(i as u16),
     }
 }
@@ -329,7 +339,7 @@ pub fn pixel(i: u16) -> Option<impl Fn(i32, i32) -> Option<[u8; 3]>> {
     })
 }
 pub fn all() -> Vec<u16> {
-    let mut v: Vec<u16> = (1..=b::COEUR as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR].contains(&(*i as u8))).collect();
+    let mut v: Vec<u16> = (1..=b::GRAVEE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER].contains(&(*i as u8))).collect();
     v.extend(BATON..=LUEUR);
     v.extend(FANAL..=MANTEAU_R);
     v.extend(OUTILS..OUTILS + 20);

@@ -351,6 +351,10 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
         tx::BRIQUE_ROCHE => masonry(x, y, 16, 8, 8, ROCHE, 0x434a57, 651),
         tx::BRIQUE => masonry(x, y, 16, 8, 8, &[0x8e4334, 0xa1503c, 0xb55f46, 0xc67355], 0xcab9a4, 661),
         tx::BRIQUE_ANC => {
+            // pierre bleu nuit, joints fins
+             masonry(x, y, 16, 8, 8, &[0x394060, 0x474f73, 0x565f86, 0x6a749c], 0x262b45, 673)
+        }
+        tx::GRAVEE => {
             let mut q = masonry(x, y, 32, 16, 16, &[0x2f3550, 0x3a4262, 0x475075, 0x586289], 0x1c2036, 671);
             let (lx, ly) = ((x + if y / 16 == 1 { 16 } else { 0 }) % 32, y % 16);
             // glyphe des Veilleurs : un œil-lanterne incrusté
@@ -395,7 +399,7 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             let d = ((lx as f32 - 3.5).powi(2) + (ly as f32 - 1.0).powi(2)).sqrt();
             let id = r(701, ((x + (row % 2) * 4) / 8) % 4, row);
             let patina = fb(702, x, y, 3);
-            let p: &[u32] = if patina + id * 0.3 > 0.68 { &[0x3a7f74, 0x4b9a8b, 0x67b5a3] } else { &[0x8d4527, 0xb05a31, 0xcc7440, 0xe39658] };
+            let p: &[u32] = if patina + id * 0.3 > 0.68 { &[0x3a7f74, 0x4b9a8b, 0x67b5a3] } else { &[0x5f7a5e, 0x74906c, 0x9a9468, 0xb98a58] };
             let k = if d > 6.0 { 0.0 } else { 0.35 + 0.5 * id + (5.0 - ly as f32) * 0.03 };
             Px { s: 0.45, ..px(ramp(p, k, x, y), 1.0 - ly as f32 / 9.0) }
         }
@@ -718,6 +722,18 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             }
         }
         tx::SOCLE => px(ramp(&[0x0c0d14, 0x161824, 0x222536, 0x31354a], fb(881, x, y, 5), x, y), fb(881, x, y, 5)),
+        tx::FOYER_H | tx::FOYER_C | tx::FOYER_ON => {
+            let frame = x < 4 || y < 4 || x > 27 || y > 27;
+            if frame || (t == tx::FOYER_H && disc(x, y, 16.0, 16.0, 9.0, 9.0) > 1.0) {
+                let edge = x == 0 || y == 0 || x == 31 || y == 31 || (x == 3 || y == 3 || x == 28 || y == 28);
+                Px { s: 0.8, ..px(ramp(&[0x6a4420, 0xa8762f, 0xd9a441, 0xf6d587], 0.5 * fb(951, x, y, 4) + 0.35 + if edge { -0.3 } else { 0.0 }, x, y), 1.0) }
+            } else {
+                let on = t == tx::FOYER_ON;
+                let d = ((x as f32 - 15.5).powi(2) + (y as f32 - 15.5).powi(2)).sqrt();
+                let ring = ((d * 0.9).sin() * 0.5 + 0.5) * 0.6 + if (x + y) % 9 == 0 || (x - y).rem_euclid(9) == 0 { 0.35 } else { 0.0 };
+                if on { Px { e: 1.0, ..px(ramp(&[0xffb84a, 0xffe08c, 0xfff8dc], 1.0 - d / 16.0 + ring * 0.3, x, y), 0.3) } } else { Px { s: 0.95, ..px(ramp(&[0x1c2438, 0x2f3d58, 0x587090, 0x9fb6cc], ring * 0.8, x, y), 0.4) } }
+            }
+        }
         tx::FEU => {
             let up = (31 - y) as f32 / 31.0;
             let w = (1.0 - up).powf(0.6) * (0.5 + 0.7 * vn(891, x as f32, y as f32, 6, 5));

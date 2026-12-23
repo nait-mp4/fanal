@@ -417,7 +417,7 @@ impl Game {
         let hunt = self.prey() && d < 34.0;
         let lit = self.safe_light(self.pl.pos + DVec3::Y);
         let mut want = Vec3::ZERO;
-        let day = env::ink(self.time).1 < 0.05 && self.world.sky_light(m.p.x.floor() as i32, m.p.y as i32 + 1, m.p.z.floor() as i32) > 9;
+        let day = env::ink(self.time).1 < 0.05 && self.world.sky_light(m.p.x.floor() as i32, m.p.y as i32 + 1, m.p.z.floor() as i32) > 9 || self.warded(m.p);
         if m.st != St::Rise && (l > 10.5 || day) {
             // la lumière vive le consume
             m.hp -= STEP * if day { 9.0 } else { 3.0 };
@@ -487,7 +487,7 @@ impl Game {
     /// Éteint les lampes, puis le fanal, puis crache de l'encre.
     fn think_souffleur(&mut self, m: &mut Mob) {
         let c = m.p + DVec3::Y * 0.5;
-        let day = env::ink(self.time).1 < 0.05 && self.world.sky_light(c.x.floor() as i32, c.y as i32, c.z.floor() as i32) > 9;
+        let day = env::ink(self.time).1 < 0.05 && self.world.sky_light(c.x.floor() as i32, c.y as i32, c.z.floor() as i32) > 9 || self.warded(c);
         if day {
             m.hp -= STEP * 4.0;
             m.hurt = m.hurt.max(0.3);
@@ -813,7 +813,7 @@ impl Game {
         let near = self.mobs.iter().filter(|m| hostile(m.k) && m.dead == 0.0).map(|m| (m.p - self.pl.pos).length()).fold(99.0, f64::min) as f32;
         crate::audio::Mood {
             day, wind: (0.14 + ((e.y as f32 - 90.0) / 90.0).clamp(0.0, 0.75) + 0.2 * (self.pl.vel.length() / 18.0).min(1.0)) * open * (0.3 + 0.7 * sky),
-            forest: wood * open * (0.35 + 0.65 * sky), water: (wet as f32 / 16.0).min(1.0) * 0.8, cave: deep, ink: d * open * ((lvl as f64 + 12.0 - e.y) / 14.0).clamp(0.0, 1.0) as f32,
+            forest: wood * open * (0.35 + 0.65 * sky), water: (wet as f32 / 16.0).min(1.0) * 0.8, cave: deep, ink: d * open * if self.warded(e) { 0.15 } else { 1.0 } * ((lvl as f64 + 12.0 - e.y) / 14.0).clamp(0.0, 1.0) as f32,
             under: self.pl.eye_water as u8 as f32, danger: if self.meta.creative { 0.0 } else { ((14.0 - near) / 9.0).clamp(0.0, 1.0) }, bright: sky, ..Default::default()
         }
     }
@@ -874,7 +874,7 @@ impl Game {
                 }
                 continue;
             }
-            if hostile_ground(s) && night > 0.6 && self.count(|k| k == RODEUR || k == SOUFFLEUR) < (3 + env::day(self.time) as usize).min(9) && !first && !self.meta.creative && self.safe_light(at) < 5.0 && self.world.block_light(x, y + 1, z) < 4 && roll < 0.35 {
+            if hostile_ground(s) && night > 0.6 && !self.warded(at) && self.count(|k| k == RODEUR || k == SOUFFLEUR) < (3 + env::day(self.time) as usize).min(9) && !first && !self.meta.creative && self.safe_light(at) < 5.0 && self.world.block_light(x, y + 1, z) < 4 && roll < 0.35 {
                 if self.rng.f() < 0.68 {
                     self.spawn(RODEUR, at);
                     self.sound(Sfx::Mob(RODEUR, 4), Some(at), 0.7);

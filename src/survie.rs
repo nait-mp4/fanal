@@ -54,6 +54,7 @@ pub enum Open {
     Bench,
     Chest(IVec3),
     Furnace(IVec3),
+    Phare(IVec3),
 }
 
 impl Game {
@@ -135,6 +136,7 @@ impl Game {
             self.spill(p.as_dvec3() + DVec3::splat(0.5), d);
         }
         // contenu des rangements
+        self.fill_chest(p, s);
         if let Some(c) = self.chests.remove(&key(p)) {
             for s in c {
                 self.spill(p.as_dvec3() + DVec3::splat(0.5), s);
@@ -295,7 +297,7 @@ impl Game {
     pub fn in_ink(&self, p: DVec3) -> bool {
         let (lvl, d) = env::ink(self.time);
         let b = p.floor().as_ivec3();
-        d > 0.35 && p.y < lvl as f64 - 0.4 && self.world.sky_light(b.x, b.y, b.z) >= 6
+        d > 0.35 && p.y < lvl as f64 - 0.4 && !self.warded(p) && self.world.sky_light(b.x, b.y, b.z) >= 6
     }
 
     pub fn survive(&mut self, dt: f32) {
@@ -417,11 +419,12 @@ impl Game {
                 self.open = Some(Open::Furnace(p));
             }
             COFFRE => {
-                self.chests.entry(key(p)).or_insert_with(|| vec![Stack::default(); 27]);
+                self.fill_chest(p, s);
                 self.sound(Sfx::Door, Some(c), 0.4);
                 self.open = Some(Open::Chest(p));
             }
             COUCHE => self.sleep(p),
+            FOYER => self.kindle(p, s),
             BUISSON if meta(s) & 1 == 1 => {
                 self.put(p, BUISSON as u16);
                 let n = 2 + self.rng.int(0, 1) as u16;
