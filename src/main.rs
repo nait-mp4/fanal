@@ -31,6 +31,7 @@ mod tools;
 mod truelle;
 mod hameaux;
 mod barque;
+mod equerre;
 mod optique;
 mod touches;
 mod ui;

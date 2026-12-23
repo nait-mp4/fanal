@@ -10,6 +10,7 @@ struct VO {
   @location(4) @interpolate(flat) tex: u32,
   @location(5) @interpolate(flat) face: u32, // normale | drapeaux<<4
   @location(6) @interpolate(flat) cen: vec3f,
+  @location(7) @interpolate(flat) lim: vec2f, // bornes verticales de la texture sur la face
 };
 
 fn origin(ii: u32) -> vec3f { return vec3f(orgs[ii].xyz - g.cam_i.xyz) - g.cam_f.xyz; }
@@ -48,6 +49,7 @@ fn quad(vi: u32, ii: u32) -> VO {
   o.tex = q.y & 1023u;
   o.face = face | (q.y >> 18u & 3u) << 4u;
   o.cen = org + c0 + 0.5;
+  o.lim = select(vec2f(-h, 0.0), vec2f(-1e4, 1e4), face == 2u || face == 3u);
   return o;
 }
 @vertex fn vs_quad(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO { return quad(vi, ii); }
@@ -81,6 +83,7 @@ fn detail(v: DI, ii: u32) -> VO {
   o.tex = v.tl.x;
   o.face = v.p.w & 15u | (v.p.w >> 6u & 7u) << 4u;
   o.cen = vec3f(0.0);
+  o.lim = vec2f(-1e4, 1e4);
   return o;
 }
 
@@ -102,8 +105,12 @@ fn tint_at(rel: vec3f) -> vec3f {
   return c * (0.80 + 0.42 * n);
 }
 fn surface(i: VO, front: bool, cut: bool) -> vec3f {
-  let uv = sharp(i.uv);
   let dx = dpdx(i.uv); let dy = dpdy(i.uv);
+  // le bas d'un flanc d'herbe ne doit pas reboucler sur son haut
+  let bord = clamp(0.5 * max(abs(dx.y), abs(dy.y)), 0.5 / 32.0, 0.45);
+  var uv = sharp(i.uv);
+  uv.y = clamp(uv.y, i.lim.x + bord, i.lim.y - bord);
+  if (cut && i.lim.y > 1.0 && uv.y > -0.2 && uv.y < 1.2) { uv.y = clamp(uv.y, bord, 1.0 - bord); }
   let a = textureSampleGrad(t_alb, s_lin, uv, i.tex, dx, dy);
   let b = textureSampleGrad(t_nrm, s_lin, uv, i.tex, dx, dy);
   let gn0 = NRM[i.face & 15u];

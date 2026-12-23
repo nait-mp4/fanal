@@ -206,6 +206,10 @@ fn tonemap(x0: vec3f) -> vec3f {
   let vig = dot(q, q);
   c *= 1.0 - vig * 0.42;
   c = tonemap(c);
+  // le plein jour gagne un peu de couleur, les teintes déjà vives n'en prennent pas
+  let lum = dot(c, vec3f(0.30, 0.59, 0.11));
+  let vif = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  c = max(mix(vec3f(lum), c, 1.0 + 0.20 * g.sun.w * (1.0 - smoothstep(0.15, 0.55, vif))), vec3f(0.0));
   c = mix(c, vec3f(0.35, 0.02, 0.04), clamp(g.extra.y * smoothstep(0.05, 0.5, vig), 0.0, 0.8));
   c += (hash21(i.pos.xy + fract(g.cam_f.w)) - 0.5) / 255.0;
   return vec4f(c, 1.0);

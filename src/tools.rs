@@ -266,6 +266,22 @@ pub fn run(args: &[String]) -> i32 {
                 p(-6, 0, -6, VEILLEUSE as u16);
                 p(7, 0, -7, VEILLEUSE as u16);
             }
+            // démonstration de l'équerre : un quart de pavillon posé, le reste reflété
+            if o.has("--equerre") {
+                let c = g.pl.pos.floor().as_ivec3() + IVec3::new(0, 0, -7);
+                g.put(c, state(EQUERRE, 2 << 4));
+                let mut p = |x: i32, y: i32, z: i32, s: u16| { let q = c + IVec3::new(x, y, z); g.put(q, s); g.refleter_pose(q, s); };
+                for y in 0..4 { p(4, y, 4, state(BRIQUE_ROCHE, shape_meta(4, 0, false))); }
+                for (x, z) in [(3, 5), (2, 5), (1, 5), (0, 5), (4, 5)] { p(x, 4, z, state(TUILE_CUIVRE, shape_meta(3, 0, false))); }
+                for (x, z) in [(5, 3), (5, 2), (5, 1), (5, 0), (5, 4)] { p(x, 4, z, state(TUILE_CUIVRE, shape_meta(3, 3, false))); }
+                for x in 0..=4 { for z in 0..=4 { if x == 4 || z == 4 { p(x, 4, z, BRIQUE_ROCHE as u16); } } }
+                for (x, z) in [(3, 4), (2, 4), (1, 4), (0, 4)] { p(x, 5, z, state(TUILE_CUIVRE, shape_meta(3, 0, false))); }
+                for (x, z) in [(4, 3), (4, 2), (4, 1), (4, 0)] { p(x, 5, z, state(TUILE_CUIVRE, shape_meta(3, 3, false))); }
+                for x in 0..=3 { for z in 0..=3 { p(x, if x.max(z) == 3 { 5 } else { 6 }, z, if x.max(z) == 3 { PL_PIN as u16 } else if x == 0 && z == 0 { BLOC_LUMINITE as u16 } else { VITRAIL_A as u16 }); } }
+                p(3, 0, 4, state(PL_PIN, shape_meta(2, 0, false)));
+                p(4, 0, 3, state(PL_PIN, shape_meta(2, 3, false)));
+                p(4, 3, 3, state(LANTERNE, 2));
+            }
             // démonstration des vitraux : une petite chapelle, des rayons teints et des miroirs
             if o.has("--vitraux") {
                 let c = g.pl.pos.floor().as_ivec3();

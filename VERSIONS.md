@@ -222,3 +222,17 @@ git worktree add ..\fanal-v0.15.0 v0.15.0; & ..\fanal-v0.15.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.16.0 v0.16.0; & ..\fanal-v0.16.0\Fanal.exe
 ```
+
+## v0.17.0 — L'équerre
+
+- **Heure** : 16:30 · **écoulé** : 2 h 56
+- **Visible** : **l'équerre du bâtisseur**, un bloc qui reflète ce qu'on bâtit autour de lui, d'un côté, de l'autre ou en croix : un quart de pavillon posé, le pavillon entier debout. Aperçu bleu des reflets, truelle comprise. Midi plus vif et plus profond. Vingtième étape au carnet.
+- **Captures en plus** : `captures/v0.17.0-pavillon.png`, `captures/v0.17.0-apercu.png`.
+- **Tests** : `--test equerre` 11/11 (dont le reflet géométrique des 56 formes orientées) et les dix-sept autres scénarios sans échec.
+- **Corrigé** : filets vert pâle au bas des blocs d'herbe et petits traits gris au-dessus des herbes hautes.
+- **Défauts connus** : l'équerre ne reflète ni les coffres, ni les fourneaux, ni les lits ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.17.0 v0.17.0; & ..\fanal-v0.17.0\Fanal.exe
+```

@@ -12,7 +12,7 @@ use crate::ui::*;
 
 pub const CASE: i32 = 64;
 /// (titre, explication)
-pub const PAS: [(&str, &str); 19] = [
+pub const PAS: [(&str, &str); 20] = [
     ("Abattre un arbre", "Mains nues, clic gauche maintenu sur un tronc."),
     ("Tailler une pioche", "Sac (E) : tronc, planches, bâtons, puis l'outil."),
     ("Porter une lumière", "Houille et bâton font une torche. Le fanal attend au pied du premier phare."),
@@ -32,9 +32,10 @@ pub const PAS: [(&str, &str); 19] = [
     ("Ramener la vie", "Rallumez les lampadaires d'un hameau. Quelqu'un reviendra, avec de quoi troquer."),
     ("Prendre la mer", "Établi : une barque. Posez-la sur l'eau, clic droit pour embarquer."),
     ("Voyager dans la lumière", "Un vitrail azur devant une lentille : le rayon porte. Les miroirs le font tourner."),
+    ("Bâtir en miroir", "Posez une équerre : ce que vous bâtissez autour se reflète de l'autre côté."),
 ];
 /// Ordre de lecture : l'aube ferme la marche.
-const ORDRE: [usize; 19] = [0, 1, 2, 3, 4, 5, 17, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 18, 14];
+const ORDRE: [usize; 20] = [0, 1, 2, 3, 4, 19, 5, 17, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 18, 14];
 pub const CAVEAU: u32 = 1;
 pub const VOL: u32 = 2;
 pub const ILE: u32 = 4;
@@ -42,6 +43,7 @@ pub const BOIS: u32 = 8;
 pub const AUBE: u32 = 16;
 pub const MER: u32 = 32;
 pub const PORTE_AZUR: u32 = 64;
+pub const REFLET: u32 = 128;
 
 impl Game {
     pub fn flag(&mut self, f: u32) {
@@ -67,6 +69,7 @@ impl Game {
             13 => m.phares.len() >= 3,
             17 => m.flags & MER != 0,
             18 => m.flags & PORTE_AZUR != 0,
+            19 => m.flags & REFLET != 0,
             16 => !m.habites.is_empty(),
             15 => self.optique.rais.values().any(|r| r.len() >= 6),
             _ => m.flags & AUBE != 0,

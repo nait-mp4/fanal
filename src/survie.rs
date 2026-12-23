@@ -77,6 +77,7 @@ impl Game {
             self.meta.aubes.retain(|q| *q != [p.x, p.y, p.z]);
         }
         self.optique_put(p, s);
+        self.equerre_put(p, s);
         self.world.set(p.x, p.y, p.z, s);
         self.wake(p);
         for d in DIRS {
@@ -426,6 +427,12 @@ impl Game {
             LANTERNE => {
                 self.put(p, s ^ 0x100);
                 self.sound(Sfx::Lamp, Some(c), 0.7);
+            }
+            EQUERRE => {
+                let m = ((meta(s) >> 4 & 3) + 1) % 3;
+                self.put(p, state(EQUERRE, m << 4));
+                self.say(["Équerre : reflet d'est en ouest.", "Équerre : reflet du nord au sud.", "Équerre : reflet en croix, quatre à la fois."][m as usize]);
+                self.sound(Sfx::Lamp, Some(c), 0.6);
             }
             MIROIR => {
                 self.put(p, state(MIROIR, ((meta(s) >> 4 & 7) + 1) % 6 << 4));

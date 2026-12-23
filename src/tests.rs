@@ -31,6 +31,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "hameau" => hameau(b),
         "mer" => mer(b),
         "photo" => photo(b),
+        "equerre" => equerre(b),
         "touches" => touches(b),
         "vitrail" => vitrail(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
@@ -985,6 +986,126 @@ fn touches(b: &mut Bot) {
     let n = b.a.set.touches.len();
     b.check("« Par défaut » rend les touches d'origine", n == 0);
     crate::touches::publier(&[]);
+}
+fn equerre(b: &mut Bot) {
+    let mut g = Game::create("Essai equerre", "fanal", false, 6);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    b.g().freeze_time = true;
+    let p = arena(b, 9);
+    let vide = |b: &mut Bot| { for x in -9..=9 { for z in -9..=9 { for y in 0..6 { b.g().put(p + IVec3::new(x, y, z), 0); } } } };
+    vide(b);
+    b.g().pl.pos = p.as_dvec3() + DVec3::new(3.5, 0.01, 3.5);
+    b.g().pl.prev = b.g().pl.pos;
+    b.hold(&[], 0.2);
+    let pose = |b: &mut Bot, q: IVec3| {
+        b.look_at(c(q - IVec3::Y) + DVec3::Y * 0.5);
+        b.hold(&[], 0.03);
+        b.mouse(false, 0.02);
+        b.hold(&[], 0.25);
+    };
+    let get = |b: &mut Bot, x: i32, y: i32, z: i32| b.g().world.get(p.x + x, p.y + y, p.z + z);
+    b.g().inv[0] = Stack::new(EQUERRE as u16, 1);
+    b.g().inv[1] = Stack::new(PL_AUBIER as u16, 5);
+    b.g().sel = 0;
+    b.g().pl.yaw = 0.0;
+    pose(b, p + IVec3::new(0, 0, 0) + IVec3::new(1, 0, 1));
+    let e = get(b, 1, 0, 1);
+    let n = b.g().meta.equerres.len();
+    b.check(&format!("l'équerre se pose et se retient (état {e:#x})"), id(e) == EQUERRE && n == 1);
+    // recentre sur l'origine, reflet d'est en ouest
+    b.g().put(p + IVec3::new(1, 0, 1), 0);
+    b.g().put(p, EQUERRE as u16);
+    b.g().sel = 1;
+    b.g().shape = 2;
+    pose(b, p + IVec3::new(2, 0, 2));
+    let (s, r) = (get(b, 2, 0, 2), get(b, -2, 0, 2));
+    let n = b.g().inv[1].n;
+    b.check(&format!("un escalier posé, son reflet en face ({s:#x} et {r:#x}), {n} planches restent sur 5"), id(s) == PL_AUBIER && r == crate::equerre::refleter(s, false) && shape(r).0 == 2 && n == 3);
+    // en croix
+    b.g().sel = 0;
+    b.look_at(c(p));
+    b.hold(&[], 0.1);
+    b.mouse(false, 0.02);
+    b.hold(&[], 0.2);
+    b.look_at(c(p));
+    b.mouse(false, 0.02);
+    b.hold(&[], 0.2);
+    let m = get(b, 0, 0, 0);
+    b.check(&format!("deux clics la mettent en croix (état {m:#x})"), meta(m) >> 4 == 2);
+    b.g().inv[1] = Stack::new(PL_AUBIER as u16, 4);
+    b.g().sel = 1;
+    b.g().shape = 0;
+    pose(b, p + IVec3::new(3, 0, 1));
+    let q = [(3, 1), (-3, 1), (3, -1), (-3, -1)].iter().filter(|k| id(get(b, k.0, 0, k.1)) == PL_AUBIER).count();
+    let n = b.g().inv[1].n;
+    b.check(&format!("un clic, {q} blocs aux quatre coins, sac {n}"), q == 4 && n == 0);
+    // sans réserve : seul le bloc posé apparaît
+    b.g().inv[1] = Stack::new(PL_AUBIER as u16, 2);
+    pose(b, p + IVec3::new(1, 0, 3));
+    let q = [(1, 3), (-1, 3), (1, -3), (-1, -3)].iter().filter(|k| id(get(b, k.0, 0, k.1)) == PL_AUBIER).count();
+    let fini = b.g().inv[1].empty();
+    b.check(&format!("avec deux planches, deux blocs seulement ({q})"), q == 2 && fini);
+    // casser reflète aussi, mais jamais le terrain
+    b.look_at(c(p + IVec3::new(3, 0, 1)));
+    b.hold(&[], 0.05);
+    b.mouse(true, 3.0);
+    let q = [(3, 1), (-3, 1), (3, -1), (-3, -1)].iter().filter(|k| id(get(b, k.0, 0, k.1)) == PL_AUBIER).count();
+    b.check(&format!("casser l'un casse les quatre ({q} restent)"), q == 0);
+    let sol = get(b, -4, -1, 2);
+    b.look_at(c(p + IVec3::new(4, -1, 2)) + DVec3::Y * 0.4);
+    b.hold(&[], 0.05);
+    let vise = b.g().aim.as_ref().map(|h| h.pos);
+    b.g().break_block(p + IVec3::new(4, -1, 2), sol);
+    b.g().refleter_casse(p + IVec3::new(4, -1, 2), sol);
+    let autre = get(b, -4, -1, 2);
+    b.check(&format!("creuser le sol n'ouvre pas de trou en face (visé {vise:?})"), autre == sol && sol != 0);
+    // toutes les formes orientées : deux reflets rendent l'original
+    let mut faux = 0;
+    for i in 1..=EQUERRE { for m in 0..=255u8 {
+        let s = state(i, m);
+        let z = |s| crate::equerre::refleter(crate::equerre::refleter(s, true), true);
+        let x = |s| crate::equerre::refleter(crate::equerre::refleter(s, false), false);
+        let valide = match i { LENTILLE | MIROIR => m >> 4 < 6, TORCHE => m & 7 < 5, _ => true };
+        if valide && (id(z(s)) != i || (def(s).sculpt && (x(s) != s || z(s) != s)) || (matches!(i, LENTILLE) && (x(s) != s || z(s) != s))) { faux += 1; }
+    } }
+    b.check(&format!("refléter deux fois rend le bloc d'origine ({faux} écarts)"), faux == 0);
+    // la forme reflétée est géométriquement juste
+    let mut ecart = 0;
+    for sh in 1..8u8 { for r in 0..4u8 { for f in [false, true] { for z in [false, true] {
+        let s = state(PL_AUBIER, shape_meta(sh, r, f));
+        let (mut a, mut d) = (vec![], vec![]);
+        shape_boxes(s, &mut a);
+        shape_boxes(crate::equerre::refleter(s, z), &mut d);
+        for k in &a {
+            let w = if z { [k[0], k[1], 1.0 - k[5], k[3], k[4], 1.0 - k[2]] } else { [1.0 - k[3], k[1], k[2], 1.0 - k[0], k[4], k[5]] };
+            if !d.iter().any(|q| q.iter().zip(&w).all(|(u, v)| (u - v).abs() < 1e-4)) { ecart += 1; }
+        }
+    } } } }
+    b.check(&format!("les 56 formes orientées ont le bon reflet ({ecart} écarts)"), ecart == 0);
+    // truelle et rechargement
+    vide(b);
+    b.g().put(p, EQUERRE as u16);
+    for x in 2..5 { b.g().put(p + IVec3::new(x, 0, -2), BRIQUE_ROCHE as u16); }
+    b.g().inv[0] = Stack::new(crate::items::TRUELLE, 1);
+    b.g().inv[2] = Stack::new(BRIQUE_ROCHE as u16, 20);
+    b.g().sel = 0;
+    b.look_at(c(p + IVec3::new(3, 0, -2)) + DVec3::Z * 0.5);
+    b.hold(&[], 0.1);
+    b.mouse(false, 0.02);
+    b.hold(&[], 0.8);
+    let (a, d) = ((2..5).filter(|x| id(get(b, *x, 0, -1)) == BRIQUE_ROCHE).count(), (2..5).filter(|x| id(get(b, -*x, 0, -1)) == BRIQUE_ROCHE).count());
+    b.check(&format!("la truelle se reflète aussi ({a} et {d})"), a == 3 && d == 3);
+    b.g().save();
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai equerre").expect("monde listé");
+    let g = Game::open(Some(dir), mt, 6);
+    b.a.play(g);
+    b.load();
+    let n = b.g().reflets(p + IVec3::new(2, 0, 2), PL_AUBIER as u16).len();
+    b.check(&format!("l'équerre agit encore après rechargement ({n} reflet)"), n == 1);
 }
 fn photo(b: &mut Bot) {
     let mut g = Game::create("Essai photo", "fanal", false, 6);

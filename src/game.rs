@@ -65,6 +65,7 @@ pub struct Meta {
     /// lentilles et veilleuses posées
     #[serde(default)]
     pub optiques: Vec<[i32; 3]>,
+    pub equerres: Vec<[i32; 3]>,
     pub braises: Vec<([i32; 3], f32)>,
 }
 /// Bête paisible conservée avec le monde.
@@ -82,7 +83,7 @@ impl Default for Meta {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], barques: vec![], habites: vec![], troc: vec![], braises: vec![],
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], equerres: vec![], barques: vec![], habites: vec![], troc: vec![], braises: vec![],
         }
     }
 }
@@ -570,6 +571,7 @@ impl Game {
                 }
                 if prog + k >= 1.0 {
                     self.break_block(p, s);
+                    self.refleter_casse(p, s);
                     self.breaking = None;
                     self.cool = if self.meta.creative { 0.16 } else { 0.10 };
                 } else {
@@ -688,6 +690,8 @@ impl Game {
             _ if b == FOURNEAU => r << 4,
             // la lentille vise où l'on regarde ; accroupi, elle vise le joueur
             _ if b == LENTILLE => (crate::optique::vers(self.pl.dir()) ^ (self.pl.sneak > 0.5) as u8) << 4,
+            // la ligne de l'équerre part devant soi
+            _ if b == EQUERRE => { let d = self.pl.dir(); (d.x.abs() > d.z.abs()) as u8 * 16 }
             _ if b == MIROIR => crate::optique::pose(self.pl.dir(), self.pl.sneak > 0.5) << 4,
             _ if b == VEILLEUSE => !(0.27..0.73).contains(&env::tod(self.time)) as u8,
             _ if d.sculpt && self.shape > 0 => {
@@ -716,7 +720,7 @@ impl Game {
     fn place(&mut self, p: IVec3, s: State, at: Vec3, n: IVec3, edge: bool) -> bool {
         // blocs actionnables : une action par clic, pas de répétition
         if self.pl.sneak <= 0.5 {
-            if !edge && matches!(id(s), LANTERNE | PORTE | ETABLI | FOURNEAU | COFFRE | COUCHE | COEUR | FOYER | MIROIR) {
+            if !edge && matches!(id(s), LANTERNE | PORTE | ETABLI | FOURNEAU | COFFRE | COUCHE | COEUR | FOYER | MIROIR | EQUERRE) {
                 return false;
             }
         }
@@ -727,6 +731,7 @@ impl Game {
         }
         self.sound(Sfx::Place(blocks::def(st).snd), Some(q.as_dvec3() + DVec3::splat(0.5)), 0.7);
         self.spend();
+        self.refleter_pose(q, st);
         true
     }
 
@@ -914,6 +919,7 @@ impl Game {
         if show_hand {
             self.select_geo(cp, &mut parts);
             self.truelle_geo(cp, &mut parts);
+            self.equerre_geo(cp, &mut parts);
         }
         self.optique_geo(cp, &mut parts);
         self.part_geo(cp, &mut parts);

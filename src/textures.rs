@@ -291,7 +291,7 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
         }
         tx::SABLE => {
             let w = ((y as f32 * 0.78 + 3.0 * vn(61, x as f32, y as f32, 3, 3)).sin() * 0.5 + 0.5) * 0.35;
-            px(ramp(&[0xd9b98c, 0xe5c99c, 0xeed7ae, 0xf6e5c3], 0.45 * fb(62, x, y, 5) + w + 0.25 * nz, x, y), w + 0.3 * nz)
+            px(ramp(&[0xcfae82, 0xdabd91, 0xe3caa1, 0xecd9b6], 0.45 * fb(62, x, y, 5) + w + 0.25 * nz, x, y), w + 0.3 * nz)
         }
         tx::GRES_C => {
             let l = vn(65, x as f32, y as f32 + 2.0 * vn(66, x as f32, y as f32, 2, 2), 1, 8);
@@ -734,6 +734,29 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             let pal: [u32; 4] = [[0xb3122a, 0xe02f3a, 0xf5643f, 0xffb45a], [0x1f8a3e, 0x3fb84f, 0x86d65a, 0xe6f08a], [0x1846b0, 0x2f7be0, 0x58b8f2, 0xc6f2ff]][(t - tx::VITRAIL_R) as usize];
             let k = if z == 9 { 0.95 } else if z < 4 { 0.42 + 0.2 * unit(hash2(1301, z as i32, 0)) } else { 0.08 + 0.3 * unit(hash2(1302, z as i32, 1)) };
             Px { a: 0.34, s: 0.95, ..px(ramp(&pal, k + 0.10 * fb(1303, x, y, 5), x, y), 0.45) }
+        }
+        tx::EQ_X..=tx::EQ_C => {
+            let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5);
+            let bois = |k: f32| px(ramp(&[0x4a2f1f, 0x6d4830, 0x8a6040, 0xa87c55], k, x, y), 0.5);
+            let laiton = |k: f32| Px { s: 0.8, ..px(ramp(&[0x7a5526, 0xb98a3e, 0xe2b862, 0xffe6a8], k, x, y), 0.8) };
+            let grain = 0.35 + 0.4 * fb(1310, x, y / 4, 6);
+            if dx.abs().max(dy.abs()) > 13.4 { return laiton(0.4 + 0.4 * nz); }
+            if t == tx::EQ_C {
+                // règle graduée et compas
+                if dy > 6.0 && dy < 10.0 { return if x % 4 == 1 && dy < 8.6 { px(rgb(0x3a2a1c), 0.3) } else { laiton(0.65) }; }
+                let l = (dy + 11.0) * 0.45;
+                if dy > -11.0 && dy < 4.0 && (dx.abs() - l).abs() < 1.1 { return laiton(0.8); }
+                return bois(grain);
+            }
+            // la ligne qui luit est le plan du reflet
+            let (sur_z, sur_x) = (t != tx::EQ_Z && dx.abs() < 1.0, t != tx::EQ_X && dy.abs() < 1.0);
+            if sur_z || sur_x { return Px { e: 0.75, s: 0.6, ..px(rgb(0x8fd0ff), 0.3) }; }
+            let d = dx.hypot(dy);
+            if (d - 9.0).abs() < 0.8 { return laiton(0.6); }
+            // demi-motif et son reflet
+            let (u, v) = (dx.abs(), dy.abs());
+            let motif = match t { tx::EQ_X => (u - 5.0).abs() + (dy - 1.0).abs() < 2.6, tx::EQ_Z => (v - 5.0).abs() + (dx - 1.0).abs() < 2.6, _ => (u - 4.5).abs() + (v - 4.5).abs() < 2.2 };
+            if motif { laiton(0.85) } else { bois(grain) }
         }
         tx::MIROIR => {
             let b = x.min(y).min(31 - x).min(31 - y);

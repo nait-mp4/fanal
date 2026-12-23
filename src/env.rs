@@ -48,7 +48,7 @@ pub fn sky(time: f64) -> Sky {
     // jamais rasante au point d'étirer les ombres à l'infini
     let light = Vec3::new(light.x, light.y.max(0.07), light.z).normalize();
     let mist = smooth(0.30, 0.02, e.abs()) * 0.0024;
-    Sky { sun, light, light_col, zen, hor, glow, amb: amb * lerp(1.0, 0.8 + 0.4 * full, night), night, fog: 0.0011 + mist, clouds: 0.04, moon_phase: m, spin: a, }
+    Sky { sun, light, light_col, zen, hor, glow, amb: amb * lerp(1.0, 0.8 + 0.4 * full, night), night, fog: lerp(0.0011, 0.00078, smooth(0.25, 0.65, e)) + mist, clouds: 0.04, moon_phase: m, spin: a, }
 }
 /// Marée d'encre : (niveau en blocs, densité). Monte au crépuscule, reflue à l'aube.
 pub fn ink(time: f64) -> (f32, f32) {

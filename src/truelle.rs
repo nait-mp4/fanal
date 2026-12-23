@@ -25,7 +25,7 @@ pub struct Truelle {
 }
 
 impl Game {
-    fn free_cell(&self, q: IVec3) -> bool {
+    pub fn free_cell(&self, q: IVec3) -> bool {
         if q.y < 1 || q.y >= crate::gen::H - 1 || !replaceable(self.world.get(q.x, q.y, q.z)) { return false; }
         let o = q.as_dvec3();
         let e = Aabb { a: o + DVec3::splat(1e-3), b: o + DVec3::splat(1.0 - 1e-3) };
@@ -76,6 +76,7 @@ impl Game {
                 self.inv[k].take(1);
             }
             self.put(q, s);
+            self.refleter_pose(q, s);
             self.truelle.rang += 1;
             if self.truelle.rang % 2 == 1 {
                 self.sound(Sfx::Place(blocks::def(s).snd), Some(q.as_dvec3() + DVec3::splat(0.5)), 0.55);
