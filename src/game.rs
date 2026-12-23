@@ -385,6 +385,8 @@ impl Game {
                 let own = if self.helm.is_some() { Wish::default() } else { w };
                 let near = if self.nefs.is_empty() { vec![] } else { let b = self.pl.aabb(); self.nef_boxes(&Aabb { a: b.a - DVec3::splat(1.0), b: b.b + DVec3::splat(1.0) }) };
                 self.barques_step(&w, DT);
+                self.pl.porte = self.portance();
+                if self.pl.porte.is_some() { self.flag(crate::carnet::PORTE_AZUR); }
                 if self.bord.is_none() { self.pl.step(&self.world, &own, &g, &near, DVec3::ZERO); }
                 self.pl.prev = p0;
             }
@@ -684,6 +686,7 @@ impl Game {
             _ if b == FOURNEAU => r << 4,
             // la lentille vise où l'on regarde ; accroupi, elle vise le joueur
             _ if b == LENTILLE => (crate::optique::vers(self.pl.dir()) ^ (self.pl.sneak > 0.5) as u8) << 4,
+            _ if b == MIROIR => crate::optique::pose(self.pl.dir(), self.pl.sneak > 0.5) << 4,
             _ if b == VEILLEUSE => !(0.27..0.73).contains(&env::tod(self.time)) as u8,
             _ if d.sculpt && self.shape > 0 => {
                 let upper = n.y < 0 || (n.y == 0 && at.y > 0.5);
@@ -711,7 +714,7 @@ impl Game {
     fn place(&mut self, p: IVec3, s: State, at: Vec3, n: IVec3, edge: bool) -> bool {
         // blocs actionnables : une action par clic, pas de répétition
         if self.pl.sneak <= 0.5 {
-            if !edge && matches!(id(s), LANTERNE | PORTE | ETABLI | FOURNEAU | COFFRE | COUCHE | COEUR | FOYER) {
+            if !edge && matches!(id(s), LANTERNE | PORTE | ETABLI | FOURNEAU | COFFRE | COUCHE | COEUR | FOYER | MIROIR) {
                 return false;
             }
         }

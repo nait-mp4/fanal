@@ -427,6 +427,10 @@ impl Game {
                 self.put(p, s ^ 0x100);
                 self.sound(Sfx::Lamp, Some(c), 0.7);
             }
+            MIROIR => {
+                self.put(p, state(MIROIR, ((meta(s) >> 4 & 7) + 1) % 6 << 4));
+                self.sound(Sfx::Lamp, Some(c), 0.6);
+            }
             COEUR => return self.activate_heart(p),
             PORTE => {
                 let o = if meta(s) & 1 == 1 { -1 } else { 1 };

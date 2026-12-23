@@ -195,3 +195,17 @@ git worktree add ..\fanal-v0.13.0 v0.13.0; & ..\fanal-v0.13.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.14.0 v0.14.0; & ..\fanal-v0.14.0\Fanal.exe
 ```
+
+## v0.15.0 — Miroirs et vitraux
+
+- **Heure** : 16:17 · **écoulé** : 2 h 43
+- **Visible** : **miroirs** qui coudent les rayons (six orientations, clic droit) ; **vitraux** garance, mousse et azur. Le soleil peint leurs couleurs au sol et dans l'air. Un rayon teint change de nature : le rouge **brûle** les bêtes, le vert **fait pousser**, l'azur **porte le joueur** et tourne avec les miroirs. Fenêtres des phares en vitrail. Carnet sur deux colonnes, dix-neuf étapes.
+- **Captures en plus** : `captures/v0.15.0-rayons.png`, `captures/v0.15.0-chapelle.png`.
+- **Tests** : `--test vitrail` 10/10, les quinze scénarios précédents sans échec.
+- **Corrigé** : les blocs de la mer (coraux, évent) manquaient dans l'inventaire créatif.
+- **Défauts connus** : les rayons suivent les axes ; le miroir montre le ciel, pas la scène ; dans un monde ancien, les phares déjà modifiés gardent leurs fenêtres claires.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.15.0 v0.15.0; & ..\fanal-v0.15.0\Fanal.exe
+```

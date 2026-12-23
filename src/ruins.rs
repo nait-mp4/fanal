@@ -433,7 +433,7 @@ fn phare(g: &Gen, p: &mut Painter, c: [i32; 3], is_first: bool) {
                     let slit = k > 6 && k < HAUT - 2 && k % 6 < 2 && ((ang * 4.0 + k as f32 / 24.0).fract() - 0.5).abs() < 0.07;
                     if gate { continue; }
                     let m = if k % 9 == 0 { TUILE_CUIVRE } else { old(salt, x, y, z) };
-                    if slit { p.set(x, y, z, VERRE); } else { p.set(x, y, z, m); }
+                    if slit { p.set(x, y, z, VITRAIL_R + (k / 6 % 3) as u8); } else { p.set(x, y, z, m); }
                 } else if d < 1.6 {
                     p.set(x, y, z, if k % 9 == 0 { TUILE_CUIVRE } else if k % 4 == 2 { GRAVEE } else { BRIQUE_ANC });
                 } else if d < r {

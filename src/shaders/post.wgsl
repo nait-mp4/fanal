@@ -46,6 +46,19 @@ struct FS { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 // --- rayons du soleil et marée d'encre, en demi-résolution
 @group(2) @binding(0) var t_sh: texture_depth_2d_array;
 @group(2) @binding(1) var s_cmp: sampler_comparison;
+@group(2) @binding(2) var t_vit: texture_2d_array<f32>;
+
+/// Couleur prise par le soleil à travers les vitraux.
+fn vitrail(rel: vec3f) -> vec3f {
+  let d = length(rel);
+  if (d > g.casc_d.y) { return vec3f(1.0); }
+  let c = select(0, 1, d > g.casc_d.x);
+  let p = g.casc[c] * vec4f(rel, 1.0);
+  let uv = p.xy * vec2f(0.5, -0.5) + 0.5;
+  if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998))) { return vec3f(1.0); }
+  let t = textureSampleLevel(t_vit, s_clamp, uv, c, 0.0);
+  return select(vec3f(1.0), t.rgb, p.z > t.a + 0.0008);
+}
 fn scene_pos(uv: vec2f, z: f32) -> vec3f {
   let p = g.ivp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, max(z, 1e-6), 1.0);
   return p.xyz / p.w;
@@ -121,7 +134,7 @@ fn beams(d: vec3f, full: f32) -> vec3f {
     let dt = t - prev;
     let p = d * (prev + dt * select(jit, 0.46 + 0.08 * jit, g.misc.z > 0.5));
     prev = t;
-    if (g.misc.z < 0.5) { add += tr * sunk * lit(p) * dt; }
+    if (g.misc.z < 0.5) { add += tr * sunk * lit(p) * vitrail(p) * dt; }
     else {
       // rais descendant de la surface
       let w = wpos(p);

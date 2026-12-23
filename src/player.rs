@@ -156,6 +156,8 @@ pub struct Player {
     pub water: bool,
     pub eye_water: bool,
     pub ladder: bool,
+    /// rayon d'azur : vitesse imposée et place visée
+    pub porte: Option<(Vec3, DVec3)>,
     pub fly: bool,
     pub can_fly: bool,
     pub sprint: bool,
@@ -176,7 +178,7 @@ pub struct Player {
 impl Player {
     pub fn new(p: DVec3) -> Player {
         Player {
-            pos: p, prev: p, vel: Vec3::ZERO, yaw: 0.0, pitch: 0.0, ground: false, water: false, eye_water: false, ladder: false, fly: false, can_fly: false,
+            pos: p, prev: p, vel: Vec3::ZERO, yaw: 0.0, pitch: 0.0, ground: false, water: false, eye_water: false, ladder: false, porte: None, fly: false, can_fly: false,
             sprint: false, sneak: 0.0, height: 1.8, bob: 0.0, bob_amt: 0.0, dip: 0.0, smooth_y: 0.0, tilt: 0.0, peak: p.y, coyote: 0.0, jump_buf: 0.0,
             stride: 0.0, events: vec![], speed_k: 1.0,
         }
@@ -235,6 +237,16 @@ impl Player {
             let vy = (k.jump as i32 - k.sneak as i32) as f32 * sp * 0.75;
             let t = Vec3::new(dir.x * sp, vy, dir.z * sp);
             self.vel += (t - self.vel) * (dt * 9.0).min(1.0);
+            self.peak = self.pos.y;
+        } else if let Some((d, c)) = self.porte.filter(|p| !k.sneak || p.0.y > 0.5) {
+            // porté par la lumière : on avance dans le rayon, un pas de côté suffit pour en sortir
+            let e = (c - self.pos).as_vec3();
+            let e = e - d * e.dot(d);
+            let w = dir - d * dir.dot(d);
+            // accroupi dans un puits de lumière, on redescend doucement
+            let t = d * (if k.sneak { -4.0 } else { 9.0 + 3.0 * dir.dot(d) }) + e.clamp_length_max(0.6) * 7.0 + w * 6.0;
+            self.vel += (t - self.vel) * (dt * 10.0).min(1.0);
+            self.ground = false;
             self.peak = self.pos.y;
         } else if self.water {
             sp = if self.sprint { 5.2 } else { 3.1 };

@@ -31,6 +31,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "hameau" => hameau(b),
         "mer" => mer(b),
         "photo" => photo(b),
+        "vitrail" => vitrail(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
         _ => {
             println!("scénario inconnu");
@@ -826,6 +827,118 @@ fn levi(b: &mut Bot) {
     b.check("posé, il protège 48 blocs, et cela survit au rechargement", !before && w1 && !w2 && kept && id(s) == COEUR_AUBE);
 }
 /// Lentilles et veilleuses : la lumière canalisée.
+fn vitrail(b: &mut Bot) {
+    let mut g = Game::create("Essai vitrail", "fanal", false, 6);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    b.g().freeze_time = true;
+    b.g().time = env_time(1, 22.0);
+    let p = arena(b, 4);
+    let o = IVec3::new(p.x, p.y + 60, p.z);
+    for x in -8..=20 { for z in -20..=8 { for y in -1..=14 { b.g().world.set(o.x + x, o.y + y, o.z + z, if y < 0 { ROCHE as u16 } else { 0 }); } } }
+    b.g().pl.pos = o.as_dvec3() + DVec3::new(0.5, 0.01, 4.5);
+    b.g().pl.prev = b.g().pl.pos;
+    b.hold(&[], 0.3);
+    let l = o + IVec3::new(-6, 0, 0);
+    let ray = |b: &mut Bot| b.g().optique.rais.get(&[l.x, l.y, l.z]).cloned().unwrap_or_default();
+    // un miroir posé à la main, tourné au clic
+    b.g().inv[0] = Stack::new(MIROIR as u16, 4);
+    b.g().sel = 0;
+    let m = o + IVec3::new(0, 0, 0);
+    b.look_at(c(m - IVec3::Y) + DVec3::Y * 0.5);
+    b.hold(&[], 0.05);
+    b.mouse(false, 0.02);
+    let s0 = b.g().world.get(m.x, m.y, m.z);
+    b.look_at(c(m));
+    b.hold(&[], 0.3);
+    b.mouse(false, 0.02);
+    let s1 = b.g().world.get(m.x, m.y, m.z);
+    b.check(&format!("le miroir se pose et tourne au clic droit ({s0:#x} puis {s1:#x})"), id(s0) == MIROIR && id(s1) == MIROIR && s0 != s1);
+    // rayon vers +X, coudé vers -Z
+    b.g().put(m, state(MIROIR, 0));
+    b.g().put(l - IVec3::X, TORCHE as u16);
+    b.g().put(l, state(LENTILLE, 0));
+    b.hold(&[], 0.8);
+    let r = ray(b);
+    let (bout, lum) = (r.last().copied(), b.g().world.block_light(m.x, m.y, m.z - 15));
+    b.check(&format!("le rayon tourne au miroir : {} cases, lumière {lum} à 15 blocs du coude", r.len()), r.len() == 30 && bout.unwrap().p == m - IVec3::Z * 24 && lum >= 12);
+    // second miroir : vers le haut
+    let n = m - IVec3::Z * 6;
+    b.g().put(n, state(MIROIR, 2 << 4));
+    b.hold(&[], 0.8);
+    let r = ray(b);
+    b.check(&format!("un second le dresse vers le ciel ({:?})", r.last().unwrap().d), r.last().unwrap().d == IVec3::Y);
+    // vitrail : couleur
+    b.g().put(l + IVec3::X, VITRAIL_R as u16);
+    b.hold(&[], 0.6);
+    let t = b.g().world.light(m.x, m.y, m.z - 3);
+    let r = ray(b);
+    b.check(&format!("le vitrail garance teint tout le rayon (rouge {}, vert {}, bleu {})", t >> 8 & 15, t >> 4 & 15, t & 15), t >> 8 & 15 >= 14 && t >> 4 & 15 <= 5 && r.iter().all(|q| q.c == 1));
+    // le rouge brûle
+    b.g().mobs.clear();
+    let mut bete = crate::mobs::Mob::new(crate::mobs::MOUTELLE, c(m - IVec3::Z * 3) - DVec3::Y * 0.5, 0.5);
+    bete.hp = 6.0;
+    b.g().mobs.push(bete);
+    b.g().mob_acc = -1e9;
+    b.hold(&[], 0.5);
+    let hp = b.g().mobs.iter().map(|m| m.hp).fold(0.0, f32::max);
+    b.hold(&[], 1.5);
+    let mort = b.g().mobs.iter().all(|m| m.dead > 0.0);
+    b.check(&format!("il brûle une bête ({hp:.1} sur 6 après une demi-seconde) et la consume"), hp < 6.0 && mort);
+    b.g().mobs.clear();
+    b.g().mob_acc = 0.0;
+    // le vert fait pousser
+    b.g().put(l + IVec3::X, VITRAIL_V as u16);
+    let ble: Vec<IVec3> = (1..=5).map(|k| m - IVec3::Z * k).collect();
+    for q in &ble { b.g().put(*q - IVec3::Y, LABOUR as u16); b.g().put(*q, BLE as u16); }
+    b.hold(&[], 24.0);
+    let mur = ble.iter().filter(|q| { let s = b.g().world.get(q.x, q.y, q.z); id(s) == BLE && meta(s) == 3 }).count();
+    let som: u32 = ble.iter().map(|q| meta(b.g().world.get(q.x, q.y, q.z)) as u32).sum();
+    b.check(&format!("le vert fait lever le blé : {mur} épis mûrs, {som} étapes sur 15 en 24 s"), som >= 9);
+    for q in &ble { b.g().put(*q, 0); b.g().put(*q - IVec3::Y, ROCHE as u16); }
+    // l'azur porte, tourne avec les miroirs et monte
+    b.g().put(l + IVec3::X, VITRAIL_A as u16);
+    b.hold(&[], 0.8);
+    b.g().pl.pos = (l + IVec3::X * 2).as_dvec3() + DVec3::new(0.5, 0.05, 0.5);
+    b.g().pl.prev = b.g().pl.pos;
+    b.g().pl.vel = glam::Vec3::ZERO;
+    let y0 = b.g().pl.pos.y;
+    let mut haut = y0;
+    let mut t = 0.0;
+    while t < 4.0 && haut < y0 + 12.0 { b.hold(&[], 0.05); t += 0.05; haut = haut.max(b.g().pl.pos.y); }
+    let q = b.g().pl.pos;
+    b.check(&format!("l'azur porte le joueur par deux miroirs et l'élève de {:.1} blocs en {t:.1} s", haut - y0), haut > y0 + 12.0 && (q.x - n.x as f64 - 0.5).abs() < 0.6 && (q.z - n.z as f64 - 0.5).abs() < 0.6);
+    // s'accroupir en sort
+    b.g().pl.pos = (l + IVec3::X * 2).as_dvec3() + DVec3::new(0.5, 0.05, 0.5);
+    b.g().pl.prev = b.g().pl.pos;
+    b.g().pl.vel = glam::Vec3::ZERO;
+    b.g().pl.peak = b.g().pl.pos.y;
+    b.hold(&[K::ShiftLeft], 0.5);
+    let dx = b.g().pl.pos.x - l.x as f64 - 2.5;
+    b.check(&format!("accroupi, on y reste sans bouger ({dx:.2})"), dx.abs() < 0.3);
+    // reprise
+    b.g().pl.pos = o.as_dvec3() + DVec3::new(4.5, 0.01, 5.5);
+    b.hold(&[], 0.6);
+    let n0 = ray(b).len();
+    b.g().save();
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai vitrail").expect("monde listé");
+    let g = Game::open(Some(dir), mt, 6);
+    b.a.play(g);
+    b.g().no_spawn = true;
+    b.load();
+    b.hold(&[], 0.4);
+    let n1 = ray(b);
+    b.check(&format!("le rayon coudé et teint revient au chargement ({n0} puis {} cases)", n1.len()), n0 == n1.len() && n1.last().map_or(false, |q| q.c == 3));
+    // retirer la lentille efface tout
+    b.g().put(l, 0);
+    b.hold(&[], 1.2);
+    let mut reste = 0;
+    for x in -8..=20 { for z in -20..=8 { for y in 0..=14 { if id(b.g().world.get(o.x + x, o.y + y, o.z + z)) == RAYON { reste += 1; } } } }
+    b.check(&format!("sans lentille, il ne reste rien du rayon ({reste})"), reste == 0);
+}
 fn photo(b: &mut Bot) {
     let mut g = Game::create("Essai photo", "fanal", false, 6);
     g.meta.tips = 6;

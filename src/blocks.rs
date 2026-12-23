@@ -33,6 +33,7 @@ ids! {
     LIANE=77, MOUSSE=78, MAGMA=79, AMETHE=80, STALACTITE=81, STALAGMITE=82,
     LENTILLE=83, VEILLEUSE=84, RAYON=85,
     CORAIL_ROSE=86, CORAIL_OR=87, CORAIL_AZUR=88, EVENT=89,
+    MIROIR=90, VITRAIL_R=91, VITRAIL_V=92, VITRAIL_A=93,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -51,6 +52,8 @@ pub enum Kind {
     Glass,
     Phase,
     Crop,
+    /// plaque polie en diagonale
+    Mirror,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tool {
@@ -105,7 +108,7 @@ pub mod tx {
         PORTE_B=63, PORTE_H=64, ECHELLE=65, VOILE=66, OMBRE=67, HERBES=68, FLEUR_A=69, FLEUR_B=70,
         FLEUR_C=71, BUISSON=72, BUISSON_B=73, ROSEAU=74, CHAMPI_P=75, ALGUE=76, CORAIL=77, SEC=78,
         AIG_C=79, AIG_H=80, FOUGERE=81, BRIQUE_ANC=82, CRISTAL=83, LABOUR=84, BLE=85, COEUR=89, SOCLE=90,
-        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, BRAISE=109, AUBE=110, LIANE=111, MOUSSE_H=112, MOUSSE_C=113, MAGMA=114, AMETHE=115, STALAC=116, STALAG=117, LENT_F=118, LENT_ON=119, LENT_DOS=120, LENT_C=121, VEIL_ON=122, VEIL_OFF=123, CORAIL_R=124, CORAIL_O=125, CORAIL_A=126, EVENT_H=127, EVENT_C=128, COUNT=129,
+        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, BRAISE=109, AUBE=110, LIANE=111, MOUSSE_H=112, MOUSSE_C=113, MAGMA=114, AMETHE=115, STALAC=116, STALAG=117, LENT_F=118, LENT_ON=119, LENT_DOS=120, LENT_C=121, VEIL_ON=122, VEIL_OFF=123, CORAIL_R=124, CORAIL_O=125, CORAIL_A=126, EVENT_H=127, EVENT_C=128, VITRAIL_R=129, VITRAIL_V=130, VITRAIL_A=131, MIROIR=132, COUNT=133,
     }
 }
 
@@ -146,7 +149,21 @@ pub fn emission(f: &Flat, s: State) -> [u8; 3] {
     if (i == LANTERNE && meta(s) & 1 == 1) || (i == FOURNEAU && meta(s) & 8 == 0) || (i == COEUR && meta(s) & 1 == 0) || (i == FOYER && meta(s) & 1 == 0) || (i == VEILLEUSE && meta(s) & 1 == 0) {
         return [0; 3];
     }
+    if i == RAYON { return LUEURS[(meta(s) & 3) as usize]; }
     f.emit[i as usize]
+}
+
+/// Lumière d'un rayon : clair, rouge, vert, azur.
+pub const LUEURS: [[u8; 3]; 4] = [[13, 12, 9], [15, 4, 2], [5, 14, 4], [3, 10, 15]];
+/// Ce qu'un vitrail retient de la lumière qui le traverse.
+#[inline(always)]
+pub fn filtre(s: State) -> [u16; 3] {
+    match id(s) {
+        VITRAIL_R => [0, 9, 9],
+        VITRAIL_V => [9, 0, 7],
+        VITRAIL_A => [10, 3, 0],
+        _ => [0; 3],
+    }
 }
 
 fn build() -> Vec<Block> {
@@ -253,6 +270,10 @@ fn build() -> Vec<Block> {
         set(CORAIL_ROSE + k as u8, Block { light: l, ..cube(n, all(tx::CORAIL_R + k as u16), 0.7, Pick, 0, Stone) });
     }
     set(EVENT, Block { light: [3, 9, 9], ..cube("Évent", col(tx::EVENT_C, tx::EVENT_H), 1.2, Pick, 0, Glass) });
+    for (k, n) in ["Vitrail garance", "Vitrail mousse", "Vitrail azur"].into_iter().enumerate() {
+        set(VITRAIL_R + k as u8, Block { opaque: false, kind: Kind::Glass, sculpt: true, ..cube(n, all(tx::VITRAIL_R + k as u16), 0.3, None, 0, Glass) });
+    }
+    set(MIROIR, Block { opaque: false, solid: false, kind: Kind::Mirror, ..cube("Miroir", all(tx::MIROIR), 0.4, None, 0, Glass) });
     set(RAYON, Block { name: "Rayon", light: [13, 12, 9], ..air.clone() });
     v
 }
@@ -334,6 +355,7 @@ pub fn boxes(s: State, collision: bool, out: &mut Vec<Box6>) {
                 out.push([0.15, 0.0, 0.15, 0.85, 0.8, 0.85]);
             }
         }
+        Kind::Mirror => if !collision { out.push([0.1, 0.1, 0.1, 0.9, 0.9, 0.9]); }
         Kind::Torch => {
             if !collision {
                 out.push(match meta(s) & 7 {

@@ -54,7 +54,8 @@ fn waves(p: vec2f, t: f32, dist: f32) -> vec2f {
     m.alb = a.rgb; m.n = gn; m.light = i.light; m.ao = 1.0; m.emi = 0.0; m.gloss = 0.9; m.leaf = 0.0;
     let lit = shade(m, i.rel, gn);
     let fr = 0.05 + 0.6 * pow(1.0 - abs(dot(v, gn)), 4.0);
-    let c = mix(bg * mix(vec3f(1.0), a.rgb, 0.35), lit, a.a * a.a);
+    let vit = i.tex >= 129u && i.tex <= 131u;
+    let c = mix(bg * mix(vec3f(1.0), a.rgb * select(1.0, 1.25, vit), select(0.35, 0.92, vit)), lit, select(a.a * a.a, max(a.a * a.a, 0.16), vit));
     return vec4f(mix(c, fog_apply(sky_base(reflect(v, gn)) * i.light.w * i.light.w, i.rel), fr * (1.0 - a.a * 0.6)), 1.0);
   }
   let wp = wpos(i.rel);

@@ -1,5 +1,23 @@
 @group(2) @binding(0) var t_sh: texture_depth_2d_array;
 @group(2) @binding(1) var s_cmp: sampler_comparison;
+@group(2) @binding(2) var t_vit: texture_2d_array<f32>;
+
+/// Couleur prise par le soleil à travers les vitraux.
+fn vitrail(rel: vec3f) -> vec3f {
+  let d = length(rel);
+  if (d > g.casc_d.y) { return vec3f(1.0); }
+  let c = select(0, 1, d > g.casc_d.x);
+  let p = g.casc[c] * vec4f(rel, 1.0);
+  let uv = p.xy * vec2f(0.5, -0.5) + 0.5;
+  if (any(uv < vec2f(0.002)) || any(uv > vec2f(0.998))) { return vec3f(1.0); }
+  // le plus sombre des quatre voisins : pas de liseré blanc entre le verre et le mur
+  let e = 0.9 / 1024.0;
+  var t = textureSampleLevel(t_vit, s_clamp, uv + vec2f(e, e), c, 0.0);
+  t = min(t, textureSampleLevel(t_vit, s_clamp, uv + vec2f(-e, e), c, 0.0));
+  t = min(t, textureSampleLevel(t_vit, s_clamp, uv + vec2f(e, -e), c, 0.0));
+  t = min(t, textureSampleLevel(t_vit, s_clamp, uv + vec2f(-e, -e), c, 0.0));
+  return select(vec3f(1.0), t.rgb, p.z > t.a + 0.0008);
+}
 
 fn shadow(rel: vec3f, n: vec3f, sky: f32) -> f32 {
   let d = length(rel);
@@ -62,7 +80,7 @@ fn shade(m0: Mat, rel: vec3f, gn: vec3f) -> vec3f {
   var sun = vec3f(0.0);
   if (g.sun_col.r + g.sun_col.b > 0.001 && nl > 0.0 && skyw > 0.0) {
     let sh = shadow(rel, gn * (1.0 - m.leaf), skyw) * (1.0 - 0.62 * cloud(wp.xz + l.xz / max(l.y, 0.12) * (190.0 - wp.y)));
-    sun = g.sun_col.rgb * sh;
+    sun = g.sun_col.rgb * sh * vitrail(rel + gn * 0.03);
     // lumière traversant les feuilles à contre-jour
     let back = pow(max(dot(-v, l), 0.0), 4.0) * m.leaf;
     let h = normalize(l + v);

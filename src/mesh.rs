@@ -34,6 +34,8 @@ pub struct MeshOut {
     pub fluff: Vec<DV>,
     pub water: Vec<DV>,
     pub sky: bool,
+    /// contient des vitraux : le soleil y prend couleur
+    pub vit: bool,
     /// sources de lumière fortes, en coordonnées monde
     pub lamps: Vec<[i32; 3]>,
 }
@@ -326,17 +328,19 @@ fn build_vol(v: &Vol, org: [i32; 3]) -> MeshOut {
                         let b = [0.0625, 0.0, 0.0625, 0.9375, 0.875, 0.9375];
                         e.boxed(&mut out.detail, b, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0], t, false, false);
                     }
+                    Kind::Mirror => e.mirror(&mut out.detail, meta(s) >> 4 & 7),
                     Kind::Glass if shape(s).0 == 0 || !d.sculpt => {
                         // verre et glace : faces externes seulement
                         let mut hide = 0u8;
                         for (k, n) in DIR.iter().enumerate() {
                             let j = pi(x + n[0], y + n[1], z + n[2]);
-                            if op[j] || id(v.b[j]) == bid {
+                            let verre = |i: u8| i == VERRE || (VITRAIL_R..=VITRAIL_A).contains(&i);
+                            if op[j] || id(v.b[j]) == bid || (verre(bid) && verre(id(v.b[j])) && shape(v.b[j]).0 == 0) {
                                 hide |= 1 << k;
                             }
                         }
                         let u = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
-                        let dst = if bid == GLACE || bid == VERRE { &mut out.water } else { &mut out.detail };
+                        let dst = if bid == GLACE || bid == VERRE || (VITRAIL_R..=VITRAIL_A).contains(&bid) { &mut out.water } else { &mut out.detail };
                         e.box_faces(dst, u, u, d.tex, false, hide, 0);
                     }
                     _ => {
@@ -355,6 +359,7 @@ fn build_vol(v: &Vol, org: [i32; 3]) -> MeshOut {
             }
         }
     }
+    out.vit = out.water.iter().any(|d| (tx::VITRAIL_R..=tx::VITRAIL_A).contains(&d.tex));
     if !out.sky {
         out.sky = out.detail.iter().chain(&out.water).any(|d| d.light >> 12 > 0);
     }
@@ -467,6 +472,30 @@ impl Emit<'_> {
                 };
                 let (l, ao) = self.corner(p);
                 out.push(self.vert(p, k as u16 | (tint as u16) << 6 | flags, t, tex[k], l, ao));
+            }
+        }
+    }
+    /// Plaque polie : deux faces argentées, une tranche de laiton.
+    fn mirror(&mut self, out: &mut Vec<DV>, o: u8) {
+        let n = crate::optique::normale(o).as_vec3() * std::f32::consts::FRAC_1_SQRT_2;
+        let axe = [glam::Vec3::Y, glam::Vec3::X, glam::Vec3::Z][(o as usize / 2).min(2)];
+        let u = axe.cross(n);
+        let code = [6u16, 7, 8, 10, 11, 9][(o as usize).min(5)];
+        let c = glam::Vec3::splat(0.5);
+        let (w, h, e) = (0.60, 0.44, 0.035);
+        for (sg, k) in [(1.0f32, 0u16), (-1.0, 2)] {
+            for (a, b, t) in [(-1.0f32, -1.0f32, [0.0, 1.0]), (1.0, -1.0, [1.0, 1.0]), (1.0, 1.0, [1.0, 0.0]), (-1.0, 1.0, [0.0, 0.0])] {
+                let p = (c + u * a * sg * w + axe * b * h + n * sg * e).to_array();
+                let (l, ao) = self.corner(p);
+                out.push(self.vert(p, code | k << 6, t, tx::MIROIR, l, ao.max(200)));
+            }
+        }
+        for (d, l, r) in [(u, w, axe * h), (-u, w, axe * h), (axe, h, u * w), (-axe, h, u * w)] {
+            let f = (0..6).max_by(|a, b| { let g = |k: usize| d.dot(glam::Vec3::from([DIR[k][0] as f32, DIR[k][1] as f32, DIR[k][2] as f32])); g(*a).total_cmp(&g(*b)) }).unwrap();
+            for (a, b, t) in [(-1.0f32, -1.0f32, [0.0, 1.0]), (1.0, -1.0, [1.0, 1.0]), (1.0, 1.0, [1.0, 0.9]), (-1.0, 1.0, [0.0, 0.9])] {
+                let p = (c + d * l + r * a + n * b * e).to_array();
+                let (l, ao) = self.corner(p);
+                out.push(self.vert(p, f as u16, t, tx::METAL, l, ao));
             }
         }
     }

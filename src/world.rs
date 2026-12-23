@@ -625,8 +625,9 @@ impl LightBox {
                     continue;
                 }
                 let e = 1 + extra(self.blocks[j]);
+                let t = crate::blocks::filtre(self.blocks[j]);
                 let c = self.light[j];
-                let m = |s: u16| ((l >> s & 15).saturating_sub(e)).max(c >> s & 15) << s;
+                let m = |s: u16| ((l >> s & 15).saturating_sub(e + t[2 - (s >> 2) as usize])).max(c >> s & 15) << s;
                 let v = c & 0xF000 | m(8) | m(4) | m(0);
                 if v != c {
                     self.light[j] = v;

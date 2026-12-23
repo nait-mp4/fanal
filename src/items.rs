@@ -203,6 +203,10 @@ pub fn recipes() -> &'static [Recipe] {
         r(BARQUE, 1, true, 0, &[(Bois, 10), (BATON_I, 4), (I(b::TORCHE as u16), 1)]);
         r(b::EVENT as u16, 1, true, 3, &[(I(L_CUIVRE), 3), (I(b::VERRE as u16), 2), (I(ECLAT), 1)]);
         r(b::LENTILLE as u16, 2, true, 2, &[(I(L_CUIVRE), 2), (I(b::VERRE as u16), 3)]);
+        r(b::MIROIR as u16, 2, true, 2, &[(I(L_CUIVRE), 1), (I(L_FER), 1), (I(b::VERRE as u16), 2)]);
+        for (v, f) in [(b::VITRAIL_R, b::FLEUR_A), (b::VITRAIL_V, b::FOUGERE), (b::VITRAIL_A, b::FLEUR_B)] {
+            r(v as u16, 4, true, 2, &[(I(b::VERRE as u16), 4), (I(f as u16), 1)]);
+        }
         r(b::VEILLEUSE as u16, 1, true, 2, &[(I(b::LANTERNE as u16), 1), (I(ENCRE), 1)]);
         r(LANCE, 1, true, 0, &[(I(L_CUIVRE), 3), (I(ECLAT), 1), (I(FIBRE), 4), (BATON_I, 2)]);
         r(DARD, 8, false, 0, &[(I(ECLAT), 1), (BATON_I, 2)]);
@@ -351,7 +355,7 @@ pub fn pixel(i: u16) -> Option<impl Fn(i32, i32) -> Option<[u8; 3]>> {
     })
 }
 pub fn all() -> Vec<u16> {
-    let mut v: Vec<u16> = (1..=b::VEILLEUSE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER, b::BRAISE].contains(&(*i as u8))).collect();
+    let mut v: Vec<u16> = (1..=b::VITRAIL_A as u16).filter(|i| ![b::RAYON, b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER, b::BRAISE].contains(&(*i as u8))).collect();
     v.extend(BATON..=DARD);
     v.extend(FANAL..=BARQUE);
     v.extend(b::CORAIL_ROSE as u16..=b::EVENT as u16);

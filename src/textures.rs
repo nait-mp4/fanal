@@ -723,6 +723,23 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             if k < 0.16 { Px { e: 1.0 - k * 2.0, ..px(ramp(&[0xffe08a, 0xff9a30, 0xe0481a], k * 6.0, x, y), 0.1) } }
             else { Px { e: 0.05, ..px(ramp(&[0x1c1318, 0x33222a, 0x4d343a], unit(id) * 0.5 + nz * 0.4 + k * 0.3, x, y), 0.6 + unit(id) * 0.3) } }
         }
+        tx::VITRAIL_R..=tx::VITRAIL_A => {
+            // plombs : un cadre, un losange, un cercle ; chaque verre a sa nuance
+            let (dx, dy) = ((x as f32 - 15.5).abs(), (y as f32 - 15.5).abs());
+            let (d, l) = (dx.hypot(dy), dx + dy);
+            let plomb = x == 0 || y == 0 || x == 31 || y == 31 || (d - 6.5).abs() < 0.75 || ((l - 15.5).abs() < 0.8) || (d > 6.5 && l < 15.5 && (dx < 0.6 || dy < 0.6));
+            if plomb { return Px { a: 1.0, s: 0.6, ..px(ramp(&[0x23262e, 0x3a3f4a, 0x565d6a], 0.3 + 0.5 * nz, x, y), 0.9) }; }
+            let q = (x > 15) as u32 + 2 * (y > 15) as u32;
+            let z = if d < 6.5 { 9 } else if l < 15.5 { q } else { 4 + q };
+            let pal: [u32; 4] = [[0xb3122a, 0xe02f3a, 0xf5643f, 0xffb45a], [0x1f8a3e, 0x3fb84f, 0x86d65a, 0xe6f08a], [0x1846b0, 0x2f7be0, 0x58b8f2, 0xc6f2ff]][(t - tx::VITRAIL_R) as usize];
+            let k = if z == 9 { 0.95 } else if z < 4 { 0.42 + 0.2 * unit(hash2(1301, z as i32, 0)) } else { 0.08 + 0.3 * unit(hash2(1302, z as i32, 1)) };
+            Px { a: 0.34, s: 0.95, ..px(ramp(&pal, k + 0.10 * fb(1303, x, y, 5), x, y), 0.45) }
+        }
+        tx::MIROIR => {
+            let b = x.min(y).min(31 - x).min(31 - y);
+            if b < 3 { Px { s: 0.8, ..px(ramp(&[0x7a5526, 0xb98a3e, 0xe2b862, 0xffe6a8], if b == 1 { 0.75 } else { 0.35 } + 0.2 * nz, x, y), if b == 1 { 0.9 } else { 0.5 }) } }
+            else { let k = ((x + y) % 32) as f32 / 32.0; Px { s: 1.0, ..px(ramp(&[0xa9bcc6, 0xcfdde2, 0xf2fafa], 0.4 + 0.5 * (k * 6.283).sin().abs(), x, y), 0.5) } }
+        }
         tx::CORAIL_R..=tx::CORAIL_A => {
             // polypes serrés : un anneau clair, un cœur qui luit
             let (a, b, id) = vor(1201 + t as u32, x, y, 7);

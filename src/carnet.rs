@@ -12,7 +12,7 @@ use crate::ui::*;
 
 pub const CASE: i32 = 64;
 /// (titre, explication)
-pub const PAS: [(&str, &str); 18] = [
+pub const PAS: [(&str, &str); 19] = [
     ("Abattre un arbre", "Mains nues, clic gauche maintenu sur un tronc."),
     ("Tailler une pioche", "Sac (E) : tronc, planches, bâtons, puis l'outil."),
     ("Porter une lumière", "Houille et bâton font une torche. Le fanal attend au pied du premier phare."),
@@ -31,15 +31,17 @@ pub const PAS: [(&str, &str); 18] = [
     ("Tendre un rayon", "Une lentille projette la lumière posée derrière elle. Pierre de veille devant."),
     ("Ramener la vie", "Rallumez les lampadaires d'un hameau. Quelqu'un reviendra, avec de quoi troquer."),
     ("Prendre la mer", "Établi : une barque. Posez-la sur l'eau, clic droit pour embarquer."),
+    ("Voyager dans la lumière", "Un vitrail azur devant une lentille : le rayon porte. Les miroirs le font tourner."),
 ];
 /// Ordre de lecture : l'aube ferme la marche.
-const ORDRE: [usize; 18] = [0, 1, 2, 3, 4, 5, 17, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 14];
+const ORDRE: [usize; 19] = [0, 1, 2, 3, 4, 5, 17, 6, 7, 8, 9, 10, 16, 11, 12, 13, 15, 18, 14];
 pub const CAVEAU: u32 = 1;
 pub const VOL: u32 = 2;
 pub const ILE: u32 = 4;
 pub const BOIS: u32 = 8;
 pub const AUBE: u32 = 16;
 pub const MER: u32 = 32;
+pub const PORTE_AZUR: u32 = 64;
 
 impl Game {
     pub fn flag(&mut self, f: u32) {
@@ -64,6 +66,7 @@ impl Game {
             12 => m.flags & ILE != 0,
             13 => m.phares.len() >= 3,
             17 => m.flags & MER != 0,
+            18 => m.flags & PORTE_AZUR != 0,
             16 => !m.habites.is_empty(),
             15 => self.optique.rais.values().any(|r| r.len() >= 6),
             _ => m.flags & AUBE != 0,
@@ -144,17 +147,18 @@ impl BagUi {
         let mut over = next;
         for (n, i) in ORDRE.into_iter().enumerate() {
             let t = PAS[i].0;
-            let y = (y0 + 27.0 + n as f32 * 8.6).round();
+            let cw = ((pw - 20.0) / 2.0).floor();
+            let (x0, y) = (x0 + (n / 10) as f32 * cw, y0 + 30.0 + (n % 10) as f32 * 14.0);
             let ok = g.meta.goals >> i & 1 == 1;
-            if ui.over(x0 + 10.0, y - 1.0, pw - 20.0, 10.0) { over = Some(i); }
+            if ui.over(x0 + 10.0, y - 2.0, cw - 2.0, 13.0) { over = Some(i); }
             let c = if ok { [0.62, 0.72, 0.60, 1.0] } else if Some(i) == next { CREAM } else { [0.50, 0.55, 0.68, 1.0] };
-            if Some(i) == over { ui.rect(x0 + 10.0, y - 1.0, pw - 20.0, 10.0, hex(0x3b4a6e, 0.55)); }
+            if Some(i) == over { ui.rect(x0 + 10.0, y - 2.0, cw - 2.0, 13.0, hex(0x3b4a6e, 0.55)); }
             ui.frame(x0 + 14.0, y + 1.0, 6.0, 6.0, if ok { BRASS } else { LINE });
             if ok { ui.rect(x0 + 15.0, y + 2.0, 4.0, 4.0, BRASS); }
             ui.text(x0 + 26.0, y, t, c);
         }
         let n = g.meta.goals.count_ones();
-        ui.right(x0 + pw - 14.0, y0 + 27.0, &format!("{n}/{}", PAS.len()), BRASS);
+        ui.right(x0 + pw - 14.0, y0 + 199.0, &format!("{n}/{}", PAS.len()), BRASS);
         ui.rect(x0 + 10.0, y0 + 181.0, pw - 20.0, 1.0, LINE);
         ui.text(x0 + 14.0, y0 + 188.0, over.map_or("L'aube est revenue. Le monde est à vous.", |i| PAS[i].1), CREAM);
         let l = &g.meta.lieux;

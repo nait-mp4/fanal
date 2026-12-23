@@ -266,6 +266,25 @@ pub fn run(args: &[String]) -> i32 {
                 p(-6, 0, -6, VEILLEUSE as u16);
                 p(7, 0, -7, VEILLEUSE as u16);
             }
+            // démonstration des vitraux : une petite chapelle, des rayons teints et des miroirs
+            if o.has("--vitraux") {
+                let c = g.pl.pos.floor().as_ivec3();
+                let mut p = |x: i32, y: i32, z: i32, s: u16| g.put(c + IVec3::new(x, y, z), s);
+                for x in -4i32..=4 { for z in -12i32..=-3 { for y in 0..=6 {
+                    let mur = x.abs() == 4 || z == -12 || z == -3;
+                    let toit = y == 6;
+                    if !mur && !toit { continue; }
+                    let v = (mur && !toit && (2..=4).contains(&y) && (z + 12) % 3 != 0 && x.abs() == 4) || (z == -12 && (2..=4).contains(&y) && x.abs() < 3 && x != 0);
+                    if z == -3 && x.abs() < 2 && y < 4 { continue; }
+                    p(x, y, z, if v { VITRAIL_R as u16 + ((x + y * 2 + z).rem_euclid(3)) as u16 } else if toit { TUILE_CUIVRE as u16 } else { BRIQUE_ROCHE as u16 });
+                } } }
+                for (k, z) in [(0, -2), (1, -1), (2, 0)] {
+                    p(-8, k, z, TORCHE as u16);
+                    p(-7, k, z, state(LENTILLE, 0));
+                    p(-6, k, z, VITRAIL_R as u16 + k as u16);
+                    p(7 + k, k, z, state(MIROIR, 1 << 4));
+                }
+            }
             if let Some(k) = o.nums("--betes") {
                 g.no_spawn = true;
                 g.mobs.clear();

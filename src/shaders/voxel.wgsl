@@ -132,6 +132,20 @@ fn surface(i: VO, front: bool, cut: bool) -> vec3f {
     m.alb *= 0.90 + 0.2 * vnoise3(q * 0.21);
   }
   m.n = perturb(gn0, b.xy);
+  if (i.tex == 132u) {
+    // miroir : il renvoie le ciel, ou l'ombre du lieu
+    let v = normalize(i.rel);
+    let mn = gn0 * -sign(dot(gn0, v));
+    let e = min(min(fract(i.uv.x), 1.0 - fract(i.uv.x)), min(fract(i.uv.y), 1.0 - fract(i.uv.y)));
+    if (e > 0.094) {
+      let r = reflect(v, mn);
+      let w = i.light.w * i.light.w;
+      let gr = mix(vec3f(0.05, 0.06, 0.07), (g.amb.rgb * 0.6 + g.sun_col.rgb * 0.4) * vec3f(0.16, 0.22, 0.10), w);
+      let c = mix(gr, sky_base(normalize(vec3f(r.x, abs(r.y) + 0.02, r.z))) * w + vec3f(0.03), smoothstep(-0.16, 0.03, r.y + 0.05 * (fbm(r.xz * 9.0) - 0.5))) + i.light.rgb * i.light.rgb * 0.22;
+      return fog_apply(c * (0.62 + 0.42 * a.g) + a.rgb * a.rgb * g.amb.rgb * 0.05 * w, i.rel);
+    }
+    m.n = mn;
+  }
   m.light = i.light;
   m.ao = i.ao;
   m.emi = b.z;
@@ -190,4 +204,17 @@ struct SO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) 
 }
 @fragment fn fs_cut_sh(i: SO) {
   if (i.pr < 0.5 || textureSampleLevel(t_alb, s_lin, i.uv, i.tex, 1.0).a < 0.4) { discard; }
+}
+
+// --- vitraux : couleur posée sur la lumière du soleil, avec la profondeur du verre
+struct VS { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) tex: u32, @location(2) @interpolate(flat) nf: u32 };
+@vertex fn vs_vit(v: DI, @builtin(instance_index) ii: u32) -> VS {
+  let o = detail(v, ii);
+  return VS(sc.m * vec4f(o.rel, 1.0), o.uv, o.tex, v.p.w & 15u);
+}
+@fragment fn fs_vit(i: VS) -> @location(0) vec4f {
+  if (i.tex < 129u || i.tex > 131u || dot(NRM[i.nf], g.sun.xyz) <= 0.0) { discard; }
+  let a = textureSampleLevel(t_alb, s_lin, i.uv, i.tex, 1.0);
+  let k = a.rgb / max(max(a.r, max(a.g, a.b)), 0.01);
+  return vec4f(mix(pow(k, vec3f(1.15)) * 1.25, vec3f(0.05), smoothstep(0.60, 0.98, a.a)), i.pos.z);
 }

@@ -824,7 +824,7 @@ impl Game {
         }
         self.mobs[i] = m;
     }
-    fn slay(&mut self, m: &mut Mob, loot: bool) {
+    pub fn slay(&mut self, m: &mut Mob, loot: bool) {
         m.dead = 0.01;
         m.hp = 0.0;
         let c = m.p + DVec3::Y * body(m.k).1 * 0.5;

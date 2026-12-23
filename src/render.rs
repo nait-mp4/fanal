@@ -178,6 +178,7 @@ struct SecGpu {
     fluff: Range,
     water: Range,
     sky: bool,
+    vit: bool,
 }
 
 struct Targets {
@@ -221,6 +222,9 @@ pub struct Renderer {
     casc_bg: wgpu::BindGroup,
     casc_buf: wgpu::Buffer,
     shadow_views: Vec<wgpu::TextureView>,
+    vit_views: Vec<wgpu::TextureView>,
+    /// la carte des vitraux porte de la couleur
+    vit_on: bool,
     tint_tex: wgpu::Texture,
     orgs: wgpu::Buffer,
     quads: Arena,
@@ -268,6 +272,7 @@ struct Pipes {
     sh_phase: wgpu::RenderPipeline,
     sh_detail: wgpu::RenderPipeline,
     sh_ent: wgpu::RenderPipeline,
+    sh_vit: wgpu::RenderPipeline,
     depth_res: wgpu::RenderPipeline,
     copy: wgpu::RenderPipeline,
     vol: wgpu::RenderPipeline,
@@ -334,7 +339,7 @@ impl Renderer {
         ]);
         let ro = wgpu::BufferBindingType::Storage { read_only: true };
         let bgl1 = bgl("g1", &[buf_entry(0, ro, false), buf_entry(1, ro, false)]);
-        let bgl_sh = bgl("ombre", &[tex_entry(0, TD::D2Array, TS::Depth, false), samp_entry(1, SB::Comparison)]);
+        let bgl_sh = bgl("ombre", &[tex_entry(0, TD::D2Array, TS::Depth, false), samp_entry(1, SB::Comparison), tex_entry(2, TD::D2Array, fl, false)]);
         let bgl_casc = bgl("cascade", &[buf_entry(0, wgpu::BufferBindingType::Uniform, true)]);
         let bgl_scene = bgl("scene", &[tex_entry(0, TD::D2, fl, false), tex_entry(1, TD::D2, nf, false)]);
         let bgl_post = bgl("post", &[tex_entry(0, TD::D2, fl, false), tex_entry(1, TD::D2, fl, false), tex_entry(2, TD::D2, fl, false)]);
@@ -395,9 +400,16 @@ impl Renderer {
         });
         let shadow_views = (0..3).map(|i| sh_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(TD::D2), base_array_layer: i, array_layer_count: Some(1), ..Default::default() })).collect();
         let sh_v = sh_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(TD::D2Array), ..Default::default() });
+        let vit_tex = dev.create_texture(&wgpu::TextureDescriptor {
+            label: Some("vitraux"), size: wgpu::Extent3d { width: SHADOW / 2, height: SHADOW / 2, depth_or_array_layers: 2 }, mip_level_count: 1, sample_count: 1,
+            dimension: wgpu::TextureDimension::D2, format: HDR, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[],
+        });
+        let vit_views = (0..2).map(|i| vit_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(TD::D2), base_array_layer: i, array_layer_count: Some(1), ..Default::default() })).collect();
+        let vit_v = vit_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(TD::D2Array), ..Default::default() });
         let bg_shadow = bg("ombre", &bgl_sh, &[
             bge(0, tv(&sh_v)),
             bge(1, wgpu::BindingResource::Sampler(&s_cmp)),
+            bge(2, tv(&vit_v)),
         ]);
         let casc_buf = mkbuf("cascades", 768, BU::UNIFORM);
         let casc_bg = bg("cascade", &bgl_casc, &[bge(0, wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &casc_buf, offset: 0, size: wgpu::BufferSize::new(64) }))]);
@@ -502,6 +514,10 @@ impl Renderer {
             sh_cut: mk(Pd { l: &l_sh, m: &m_vsh, vs: "vs_quad_sh", fs: "fs_cut_sh", v: &[], fmt: None, cull: false, depth: 3, ms: 1, blend: None }),
             sh_phase: mk(Pd { l: &l_sh, m: &m_vsh, vs: "vs_phase_sh", fs: "fs_cut_sh", v: &[], fmt: None, cull: false, depth: 3, ms: 1, blend: None }),
             sh_detail: mk(Pd { l: &l_sh, m: &m_vsh, vs: "vs_detail_sh", fs: "fs_cut_sh", v: &dvs, fmt: None, cull: false, depth: 3, ms: 1, blend: None }),
+            sh_vit: mk(Pd { l: &l_sh, m: &m_vsh, vs: "vs_vit", fs: "fs_vit", v: &dvs, fmt: h, cull: false, depth: 0, ms: 1, blend: Some(wgpu::BlendState {
+                color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Dst, dst_factor: wgpu::BlendFactor::Zero, operation: wgpu::BlendOperation::Add },
+                alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Min },
+            }) }),
             sh_ent: mk(Pd { l: &l_esh, m: &m_esh, vs: "vs_ent_sh", fs: "", v: &ev, fmt: None, cull: false, depth: 3, ms: 1, blend: None }),
             depth_res: mk(Pd { l: &l_ms, m: &m_ms, vs: "vs", fs: "fs", v: &[], fmt: Some(wgpu::TextureFormat::R32Float), cull: false, depth: 0, ms: 1, blend: None }),
             copy: post("fs_copy", HDR, None),
@@ -523,7 +539,7 @@ impl Renderer {
         let ui_u = mkbuf("ui taille", 16, BU::UNIFORM);
         let mut r = Renderer {
             adapter_name: format!("{} ({:?})", info.name, info.backend),
-            dev, queue, globals, bg0, bg1, bg_shadow, casc_bg, casc_buf, shadow_views, tint_tex, orgs, quads, detail, models, index, far_index,
+            dev, queue, globals, bg0, bg1, bg_shadow, casc_bg, casc_buf, shadow_views, vit_views, vit_on: true, tint_tex, orgs, quads, detail, models, index, far_index,
             far_n: fidx.len() as u32, secs: Default::default(), slots: (0..MAX_SEC as u32).rev().collect(), far: Default::default(), model_list: vec![], item_models: Default::default(), rigs: vec![], nef_models: vec![],
             inst: inst_b, part_buf, ident, ui_buf, ui_u, ui_bg: None, ui_bgl, bgl_post, bgl_scene, bgl_ms, p, t: None,
             scale: 1.0, shadows: true, stats: [0; 3], format,
@@ -593,7 +609,7 @@ impl Renderer {
         self.queue.write_buffer(&self.orgs, slot as u64 * 16, bytemuck::cast_slice(&[pos[0], pos[1], pos[2], 0]));
         let q = &self.queue;
         let g = SecGpu {
-            slot, pos, dirs: m.dirs, sky: m.sky,
+            slot, pos, dirs: m.dirs, sky: m.sky, vit: m.vit,
             quads: self.quads.alloc(q, &m.quads), cut: self.quads.alloc(q, &m.cut), phase: self.quads.alloc(q, &m.phase),
             detail: self.detail.alloc(q, &m.detail), fluff: self.detail.alloc(q, &m.fluff), water: self.detail.alloc::<DV>(q, &m.water),
         };
@@ -858,6 +874,25 @@ impl Renderer {
                     let v = self.model_list[*m].v;
                     p.draw(v.o..v.o + v.n, *a..*b);
                 }
+            }
+        }
+        // --- couleur des vitraux sur la lumière du soleil
+        let vit = self.shadows && s.light_col.length() >= 0.002 && all.iter().any(|(s, _)| s.vit);
+        if vit || self.vit_on {
+            self.vit_on = vit;
+            for i in 0..2 {
+                let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("vitraux"), timestamp_writes: None, occlusion_query_set: None, depth_stencil_attachment: None,
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &self.vit_views[i], resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::WHITE), store: wgpu::StoreOp::Store } })],
+                });
+                if !vit { continue; }
+                p.set_bind_group(0, &self.bg0, &[]);
+                p.set_bind_group(1, &self.bg1, &[]);
+                p.set_bind_group(2, &self.casc_bg, &[i as u32 * 256]);
+                p.set_index_buffer(self.index.slice(..), wgpu::IndexFormat::Uint32);
+                p.set_vertex_buffer(0, self.detail.buf.slice(..));
+                p.set_pipeline(&self.p.sh_vit);
+                for (s, _) in all.iter().filter(|(s, c)| s.vit && c.length() < 160.0) { dd(&mut p, s.water, s.slot); }
             }
         }
         // --- scène opaque multi-échantillonnée
