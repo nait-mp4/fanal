@@ -94,6 +94,14 @@ Des robots jouent les scénarios de test avec les vraies touches, dans un dossie
 $env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
 ```
 
-Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail touches equerre chant gobe celeste singe1`.
+Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail touches equerre chant gobe celeste singe1`. `anciens` ouvre, réécrit et rouvre tous les mondes du dossier `FANAL_MONDES`.
+
+## Limites connues
+
+- Les sons sont synthétisés et mesurés (niveau, justesse), mais personne ne les a encore écoutés : le volume se règle dans les Réglages.
+- Les rayons suivent les axes et ne traversent pas l'eau ; un miroir montre le ciel, pas la scène.
+- Les habitants rebâtissent depuis la façade et ne dorment pas ; une lanterne céleste ne compose pas la pierre de veille.
+- Les boutons de la souris ne se réassignent pas. L'annulation (U) oublie les gestes à la fermeture du monde.
+- Testé sur une seule machine : Windows 11, GeForce RTX 4060. Pas de multijoueur.
 
 L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).

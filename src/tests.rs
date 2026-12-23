@@ -35,6 +35,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "chant" => chant(b),
         "gobe" => gobe(b),
         "celeste" => celeste(b),
+        "anciens" => anciens(b),
         "touches" => touches(b),
         "vitrail" => vitrail(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
@@ -989,6 +990,32 @@ fn touches(b: &mut Bot) {
     let n = b.a.set.touches.len();
     b.check("« Par défaut » rend les touches d'origine", n == 0);
     crate::touches::publier(&[]);
+}
+/// Ouvre, joue, enregistre et rouvre chaque monde du dossier (créés par des versions passées).
+fn anciens(b: &mut Bot) {
+    let l = list_worlds();
+    b.check(&format!("{} mondes trouvés", l.len()), !l.is_empty());
+    for (dir, mt) in l {
+        let nom = mt.name.clone();
+        let (p0, inv, t) = (mt.pos, mt.inv.iter().filter(|s| !s.empty()).count(), mt.time);
+        let g = Game::open(Some(dir.clone()), mt, 6);
+        b.a.play(g);
+        b.load();
+        let blocs = |b: &mut Bot| { let q = b.g().pl.pos.floor().as_ivec3(); let mut v = vec![]; for y in -12..12 { for z in -20..20 { for x in -20..20 { v.push(b.g().world.get(q.x + x, q.y + y, q.z + z)); } } } v };
+        b.g().no_spawn = true;
+        b.g().freeze_time = true;
+        let a = blocs(b);
+        let faits = a.iter().filter(|s| crate::nef::crafted(**s)).count();
+        let d = (b.g().pl.pos - DVec3::from(p0)).length();
+        b.g().save();
+        let (dir, mt) = list_worlds().into_iter().find(|w| w.0 == dir).expect("monde listé");
+        let g = Game::open(Some(dir), mt, 6);
+        b.a.play(g);
+        b.load();
+        let c = blocs(b);
+        let ecarts = a.iter().zip(&c).filter(|(x, y)| x != y).count();
+        b.check(&format!("« {nom} » : place à {d:.2}, {inv} piles, jour {}, {faits} blocs façonnés autour, {ecarts} écarts après réécriture", crate::env::day(t)), d < 1.5 && ecarts < 12);
+    }
 }
 fn celeste(b: &mut Bot) {
     use crate::celeste::{place, VIE};

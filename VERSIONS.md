@@ -291,3 +291,16 @@ git worktree add ..\fanal-v0.20.0 v0.20.0; & ..\fanal-v0.20.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.21.0 v0.21.0; & ..\fanal-v0.21.0\Fanal.exe
 ```
+
+## v1.0.0 — Version finale
+
+- **Heure** : 17:42 · **écoulé** : 4 h 08
+- **Visible** : même contenu que la v0.21.0, vérifié de bout en bout ; les bâtisseurs des hameaux travaillent plus régulièrement ; limites connues réunies dans le README.
+- **Tests** : partie complète du départ mains vides au rechargement (`--test partie`, construction retrouvée bloc pour bloc), les vingt autres scénarios, le lancement en fenêtre, et `--test anciens` : des mondes créés par les v0.2.0, v0.5.0, v0.9.0, v0.12.0, v0.15.0, v0.18.0 et v0.20.0 s'ouvrent, se réécrivent et se rouvrent sans écart.
+- **Corrigé** : un bâtisseur coincé derrière une maison ralentissait le chantier de moitié ; ils convergent maintenant à deux, par deux côtés (8 à 10 pierres en 90 s sur six tirages, contre 3 à 7).
+- **Défauts connus** : voir « Limites connues » dans le README ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v1.0.0 v1.0.0; & ..\fanal-v1.0.0\Fanal.exe
+```

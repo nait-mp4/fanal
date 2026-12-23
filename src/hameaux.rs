@@ -113,12 +113,18 @@ impl Game {
                 // de jour seulement, et il faut quelqu'un sur place
                 if !(0.24..0.78).contains(&env::tod(self.time)) { self.meta.chantiers[i].2 = self.time; return; }
                 let l = |m: &Mob| (m.p - o).as_vec3().length();
-                let Some(k) = (0..self.mobs.len()).filter(|k| { let m = &self.mobs[*k]; m.k == VEILLEUR && m.home == c && m.dead == 0.0 }).min_by(|a, b| l(&self.mobs[*a]).total_cmp(&l(&self.mobs[*b]))) else { return };
-                if l(&self.mobs[k]) > 10.0 && retard < CADENCE * 3.0 {
-                    let v = DVec3::new(c[0] as f64 + 0.5 - o.x, 0.0, c[2] as f64 + 0.5 - o.z);
-                    let m = &mut self.mobs[k];
-                    m.goal = o + v.normalize_or_zero() * 7.0;
-                    m.cool = 6.0;
+                let mut eq: Vec<usize> = (0..self.mobs.len()).filter(|k| { let m = &self.mobs[*k]; m.k == VEILLEUR && m.home == c && m.dead == 0.0 }).collect();
+                eq.sort_by(|a, b| l(&self.mobs[*a]).total_cmp(&l(&self.mobs[*b])));
+                let Some(&k) = eq.first() else { return };
+                // deux bâtisseurs, chacun par son côté : si l'un se coince, l'autre arrive
+                if l(&self.mobs[k]) > 10.0 && retard < CADENCE * 2.0 {
+                    let v = DVec3::new(c[0] as f64 + 0.5 - o.x, 0.0, c[2] as f64 + 0.5 - o.z).normalize_or_zero();
+                    let w = DVec3::new(-v.z, 0.0, v.x) * 3.0;
+                    for (n, k) in eq.into_iter().take(2).enumerate() {
+                        let m = &mut self.mobs[k];
+                        m.goal = o + v * 7.0 + if n == 0 { DVec3::ZERO } else if (m.p - o).dot(w) > 0.0 { w } else { -w };
+                        m.cool = 6.0;
+                    }
                     return;
                 }
                 let d = (o - self.mobs[k].p).as_vec3();

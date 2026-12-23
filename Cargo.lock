@@ -512,7 +512,7 @@ dependencies = [
 
 [[package]]
 name = "fanal"
-version = "0.21.0"
+version = "1.0.0"
 dependencies = [
  "bytemuck",
  "cpal",
