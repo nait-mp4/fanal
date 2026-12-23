@@ -17,6 +17,7 @@ impl Game {
             return;
         }
         let k = meta(s) & 7;
+        if k == 4 || k == 5 { self.flag(crate::carnet::CAVEAU); }
         let c = if k == 0 { vec![items::Stack::default(); 27] } else { ruins::loot(self.meta.seed, [p.x, p.y, p.z], k) };
         self.chests.insert(key(p), c);
     }
@@ -43,6 +44,7 @@ impl Game {
         self.meta.phares.push(base);
         self.meta.spawn = [p.x as f64 + 0.5, p.y as f64 + 0.02, p.z as f64 + 2.5];
         self.ph_now();
+        self.reveal(p.x, p.z, 7);
         let c = p.as_dvec3() + DVec3::splat(0.5);
         for i in 0..140 {
             let a = i as f32 * 2.4;

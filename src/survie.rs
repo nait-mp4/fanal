@@ -56,6 +56,7 @@ pub enum Open {
     Chest(IVec3),
     Furnace(IVec3),
     Phare(IVec3),
+    Book,
 }
 
 impl Game {
@@ -541,6 +542,28 @@ impl Game {
     }
 
     /// Vie lente du monde : herbe, cultures, baies, feuilles orphelines.
+    /// Une pousse devient arbre si le ciel l'éclaire et que rien ne la coiffe.
+    pub fn grow(&mut self, p: IVec3, k: u8) -> bool {
+        if self.world.sky_light(p.x, p.y, p.z) < 11 || !matches!(id(self.world.get(p.x, p.y - 1, p.z)), HERBE | TERRE) { return false; }
+        if (1..6).any(|y| def(self.world.get(p.x, p.y + y, p.z)).solid) { return false; }
+        let (ox, oz) = (p.x - 16, p.z - 16);
+        let mut b = vec![0u16; crate::gen::VOL];
+        let mut r = crate::noise::Rng::new(crate::noise::hash3(self.meta.seed, p.x, p.y, p.z) as u64 + 1);
+        {
+            let mut t = crate::gen::Painter { b: &mut b, ox, oz };
+            let f = [crate::gen::tree_aubier, crate::gen::tree_cuivre, crate::gen::tree_pin, crate::gen::tree_saule][k as usize & 3];
+            f(&mut t, &mut r, p.x, p.y, p.z);
+        }
+        self.put(p, 0);
+        for (i, s) in b.iter().enumerate().filter(|(_, s)| **s != 0) {
+            let i = i as i32;
+            let q = IVec3::new(ox + i % 32, i / 1024, oz + i / 32 % 32);
+            let w = self.world.get(q.x, q.y, q.z);
+            if w == 0 || replaceable(w) && id(w) != EAU { self.world.set(q.x, q.y, q.z, *s); }
+        }
+        self.sound(Sfx::Break(Snd::Leaf), Some(p.as_dvec3()), 0.8);
+        true
+    }
     pub fn random_ticks(&mut self) {
         let c = self.pl.pos.floor().as_ivec3();
         for _ in 0..90 {
@@ -563,6 +586,14 @@ impl Game {
                 }
                 BUISSON if meta(s) & 1 == 0 && self.rng.f() < 0.25 => self.world.set(p.x, p.y, p.z, BUISSON as u16 | 0x100),
                 _ => {}
+            }
+        }
+        // jeunes pousses : une à deux minutes de lumière suffisent, la pluie hâte
+        if self.rng.f() < 0.14 + 0.2 * self.sky.rain {
+            for _ in 0..260 {
+                let p = c + IVec3::new(self.rng.int(-24, 24), self.rng.int(-8, 8), self.rng.int(-24, 24));
+                let i = id(self.world.get(p.x, p.y, p.z));
+                if (POUSSE_AUBIER..=POUSSE_SAULE).contains(&i) && self.rng.f() < 0.5 { self.grow(p, i - POUSSE_AUBIER); }
             }
         }
         // cultures suivies une à une : leur pousse ne dépend pas de la chance

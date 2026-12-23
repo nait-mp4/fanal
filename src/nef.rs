@@ -55,7 +55,7 @@ pub fn turn_state(s: State) -> State {
         _ => s,
     }
 }
-fn spin(c: IVec3) -> IVec3 {
+pub fn spin(c: IVec3) -> IVec3 {
     IVec3::new(-c.z, c.y, c.x)
 }
 impl Nef {
@@ -209,6 +209,20 @@ impl Game {
     }
     /// Soulève la construction attachée au cœur `p`.
     pub fn activate_heart(&mut self, p: IVec3) -> bool {
+        // cœur d'épave : deux éclats le raniment
+        if meta(self.world.get(p.x, p.y, p.z)) & 2 != 0 {
+            let n = crate::items::count(&self.inv, &|i| i == crate::items::ECLAT);
+            if n < 2 && !self.meta.creative {
+                self.say(format!("Le cœur est froid. Il réclame deux éclats de luminite ({n}/2)."));
+                self.sound(Sfx::Phase, Some(p.as_dvec3()), 0.5);
+                return true;
+            }
+            if !self.meta.creative { crate::items::take(&mut self.inv, &|i| i == crate::items::ECLAT, 2); }
+            self.put(p, COEUR as u16);
+            self.sound(Sfx::Phase, Some(p.as_dvec3()), 1.0);
+            self.say("Le cœur se rallume. Touchez-le encore pour décoller.");
+            return true;
+        }
         let mut seen: FxHashMap<IVec3, State> = Default::default();
         let mut st = vec![p];
         seen.insert(IVec3::ZERO, state(COEUR, 1));
@@ -240,6 +254,7 @@ impl Game {
             let q = p + *c;
             self.put(q, 0);
         }
+        self.flag(crate::carnet::VOL);
         self.sound(Sfx::Engine, None, 1.0);
         self.quake = 0.35;
         let k = n.map.len();

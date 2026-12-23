@@ -86,3 +86,17 @@ git worktree add ..\fanal-v0.5.0 v0.5.0; & ..\fanal-v0.5.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.6.0 v0.6.0; & ..\fanal-v0.6.0\Fanal.exe
 ```
+
+## v0.7.0 — Le carnet et les hameaux
+
+- **Heure** : 14:58 · **écoulé** : 1 h 24
+- **Visible** : le **carnet du veilleur** (**J**) : quatorze étapes, du premier arbre aux trois phares, et une **carte** qui se dessine là où vous passez, avec phares, hameaux, caveaux, épaves et nefs. Des **hameaux** abandonnés : maisons percées, puits, lampadaires, champs de blé, coffres. Des **épaves de nef** : la première gît à 105 blocs du départ, deux éclats de luminite raniment son cœur et l'on s'envole dès le premier jour. Les feuillages donnent des **pousses** qui redeviennent des arbres.
+- **Captures en plus** : `captures/v0.7.0-epave.png`, `captures/v0.7.0-hameau.png`, `captures/v0.7.0-carte.png`.
+- **Tests** : les six scénarios précédents sans échec, plus `--test carnet` 8/8 (étapes, carte, quatre pousses, épave ranimée qui décolle, coffres du hameau, conservation au rechargement).
+- **Corrigé** : des pans de voile détachés retenaient l'épave au sol.
+- **Défauts connus** : hameaux et épaves n'apparaissent que dans les régions créées depuis cette version ; pas d'accumulation de neige au sol.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.7.0 v0.7.0; & ..\fanal-v0.7.0\Fanal.exe
+```

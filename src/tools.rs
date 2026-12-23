@@ -261,6 +261,13 @@ pub fn run(args: &[String]) -> i32 {
             let p = IVec3::new(0, 0, 0);
             match o.get("--ecran") {
                 Some("sac") => g.open = Some(Open::Bag),
+                Some("carnet") => g.open = Some(Open::Book),
+                Some("carte") => {
+                    let (x, z) = (g.pl.pos.x as i32, g.pl.pos.z as i32);
+                    g.reveal(x, z, 6);
+                    g.open = Some(Open::Book);
+                    a.bag.page = 1;
+                }
                 Some("etabli") => g.open = Some(Open::Bench),
                 Some("coffre") => {
                     g.chests.insert((0, 0, 0), vec![crate::items::Stack::new(crate::items::ECLAT, 3); 27]);

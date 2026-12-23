@@ -13,6 +13,7 @@ mod audio;
 mod phares;
 mod nef;
 mod meteo;
+mod carnet;
 mod mobs;
 mod sculpt;
 mod models;

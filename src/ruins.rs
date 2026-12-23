@@ -122,6 +122,222 @@ fn autel_of(g: &Gen, cx: i32, cz: i32) -> Site {
     })
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Lieu {
+    Caveau,
+    Autel,
+    Hameau,
+    Epave,
+}
+const HM: i32 = 330;
+const EP: i32 = 400;
+fn hameau_of(g: &Gen, cx: i32, cz: i32) -> Site {
+    cached((g.seed, 4, cx, cz), || {
+        if hash3(g.seed ^ 0x4A3, cx, 5, cz) % 100 > 74 { return None; }
+        let f = first(g);
+        for i in 0..10 {
+            let h = hash3(g.seed ^ 0x4A4, cx, i, cz);
+            let (x, z) = (cx * HM + 30 + (h & 0xFFFF) as i32 % (HM - 60), cz * HM + 30 + (h >> 16) as i32 % (HM - 60));
+            if (x - f[0]).abs() < 44 && (z - f[2]).abs() < 44 { continue; }
+            let b = g.surf(x, z).biome;
+            if matches!(b, crate::gen::Biome::Pics | crate::gen::Biome::Ocean) { continue; }
+            if let Some(v) = site(g, x, z, 14, 7.0, SEA as f32 + 2.0, 140.0) { return Some([x, v.round() as i32, z]); }
+        }
+        None
+    })
+}
+/// La première épave gît à quelques minutes de marche : on peut voler dès le premier soir.
+fn epave_first(g: &Gen) -> Site {
+    cached((g.seed, 5, 0, 0), || {
+        let (sx, sz) = g.spawn();
+        let f = first(g);
+        for ring in 0..9 {
+            for i in 0..18 {
+                let a = i as f32 * 0.349 + ring as f32 * 0.13;
+                let r = 105.0 + ring as f32 * 18.0;
+                let (x, z) = (sx + (a.cos() * r) as i32, sz + (a.sin() * r) as i32);
+                if (x - f[0]).abs() < 34 && (z - f[2]).abs() < 34 { continue; }
+                if let Some(h) = site(g, x, z, 9, 2.6, SEA as f32 + 1.0, 130.0) { return Some([x, h.round() as i32, z]); }
+            }
+        }
+        None
+    })
+}
+fn epave_of(g: &Gen, cx: i32, cz: i32) -> Site {
+    cached((g.seed, 6, cx, cz), || {
+        if hash3(g.seed ^ 0xE9A, cx, 5, cz) % 100 > 55 { return None; }
+        let (sx, sz) = g.spawn();
+        for i in 0..12 {
+            let h = hash3(g.seed ^ 0xE9B, cx, i, cz);
+            let (x, z) = (cx * EP + 20 + (h & 0xFFFF) as i32 % (EP - 40), cz * EP + 20 + (h >> 16) as i32 % (EP - 40));
+            if (x - sx).abs() < 280 && (z - sz).abs() < 280 { continue; }
+            if let Some(v) = site(g, x, z, 9, 3.0, SEA as f32 + 1.0, 130.0) { return Some([x, v.round() as i32, z]); }
+        }
+        None
+    })
+}
+/// Lieux remarquables proches, pour le carnet.
+pub fn lieux(g: &Gen, x: i32, z: i32) -> Vec<([i32; 3], Lieu)> {
+    let mut v = vec![];
+    let mut cells = |m: i32, k: Lieu, f: &dyn Fn(i32, i32) -> Site| {
+        for cz in (z - 40).div_euclid(m)..=(z + 40).div_euclid(m) {
+            for cx in (x - 40).div_euclid(m)..=(x + 40).div_euclid(m) {
+                if let Some(c) = f(cx, cz) { if (c[0] - x).abs() < 40 && (c[2] - z).abs() < 40 { v.push((c, k)); } }
+            }
+        }
+    };
+    cells(V, Lieu::Caveau, &|a, b| caveau_of(g, a, b));
+    cells(96, Lieu::Autel, &|a, b| autel_of(g, a, b));
+    cells(HM, Lieu::Hameau, &|a, b| hameau_of(g, a, b));
+    cells(EP, Lieu::Epave, &|a, b| epave_of(g, a, b));
+    if let Some(c) = epave_first(g) { if (c[0] - x).abs() < 40 && (c[2] - z).abs() < 40 { v.push((c, Lieu::Epave)); } }
+    v
+}
+/// Terrain gardé sans arbres : autour des nefs échouées et des maisons.
+pub fn bare(g: &Gen, x: i32, z: i32) -> bool {
+    let near = |c: Site, r: i32| c.map_or(false, |c| (c[0] - x).pow(2) + (c[2] - z).pow(2) < r * r);
+    near(epave_first(g), 15) || near(epave_of(g, x.div_euclid(EP), z.div_euclid(EP)), 15) || near(hameau_of(g, x.div_euclid(HM), z.div_euclid(HM)), 21)
+}
+fn epave(g: &Gen, p: &mut Painter, c: [i32; 3]) {
+    let [x0, y0, z0] = c;
+    let salt = hash3(g.seed ^ 0xE9C, x0, y0, z0);
+    let hy = y0 + 3;
+    let mut l = crate::nef::esquisse();
+    for _ in 0..salt & 3 { l = l.into_iter().map(|(c, s)| (crate::nef::spin(c), crate::nef::turn_state(s))).collect(); }
+    // dégage la végétation autour de la coque
+    for (q, _) in &l {
+        for d in 0..3 { let y = hy + q.y + d; if y > y0 { p.set(x0 + q.x, y, z0 + q.z, AIR); } }
+    }
+    let mut keep: rustc_hash::FxHashMap<glam::IVec3, State> = Default::default();
+    for (q, s) in l {
+        let h = hash3(salt, q.x, q.y, q.z) % 100;
+        let near = q.x.abs() <= 1 && q.z.abs() <= 1;
+        let s = match id(s) {
+            COEUR => state(COEUR, 2),
+            COFFRE => state(COFFRE, meta(s) & 0x30 | 2),
+            LANTERNE => { if h < 60 { continue; } state(LANTERNE, 1) }
+            LAINE | LAINE_ROUGE => { if h < 42 { continue; } s }
+            PL_SAULE => s,
+            _ if near => s,
+            _ => { if h < 17 { continue; } s }
+        };
+        keep.insert(q, s);
+    }
+    // ce qui ne tient plus au cœur est tombé depuis longtemps
+    let mut st = vec![glam::IVec3::ZERO];
+    while let Some(q) = st.pop() {
+        if let Some(s) = keep.remove(&q) {
+            p.set_state(x0 + q.x, hy + q.y, z0 + q.z, s);
+            st.extend(crate::game::DIRS.iter().map(|d| q + *d));
+        }
+    }
+}
+fn maison(g: &Gen, p: &mut Painter, c: [i32; 3], face: i32, salt: u32) {
+    let [x0, y0, z0] = c;
+    let (hw, hd) = (2 + (salt & 1) as i32, 2);
+    let wood = PL_AUBIER + (salt >> 3 & 3) as u8;
+    let log = TRONC_AUBIER + (salt >> 3 & 3) as u8;
+    let roof = if salt >> 6 & 1 == 0 { CHAUME } else { TUILE_CUIVRE };
+    let _ = g;
+    // u le long du faîte, v vers la porte
+    let rot = |u: i32, v: i32| match face { 0 => (u, -v), 1 => (v, u), 2 => (-u, v), _ => (-v, -u) };
+    // orientation d'une pente dont le haut regarde -v ou +v
+    let up = |plus: bool| { let d = if plus { face } else { face + 2 }; (d & 3) as u8 };
+    let worn = |u: i32, y: i32, v: i32, k: u32| hash3(salt, u, y, v) % 100 < k;
+    for v in -hd - 1..=hd + 1 {
+        for u in -hw - 1..=hw + 1 {
+            let (dx, dz) = rot(u, v);
+            let (x, z) = (x0 + dx, z0 + dz);
+            for y in y0 + 1..y0 + 9 { p.set(x, y, z, AIR); }
+            let inside = u.abs() <= hw && v.abs() <= hd;
+            if inside {
+                for y in y0 - 4..y0 { p.set(x, y, z, MOELLON); }
+                p.set(x, y0, z, if worn(u, 0, v, 12) { TERRE } else { wood });
+                let wall = u.abs() == hw || v.abs() == hd;
+                if wall {
+                    for k in 1..=3 {
+                        let post = u.abs() == hw && v.abs() == hd;
+                        let door = v == hd && u == 0 && k < 3;
+                        let win = k == 2 && (v == -hd && u == 0 || u.abs() == hw && v == 0);
+                        if door || !post && worn(u, k, v, 9 * k as u32) { continue; }
+                        p.set(x, y0 + k, z, if post { log } else if win { VERRE } else if k == 1 { MOELLON } else { wood });
+                    }
+                }
+                // pignons
+                if u.abs() == hw { for k in 0..hd - v.abs() + 1 { if !worn(u, 9 + k, v, 14) { p.set(x, y0 + 4 + k, z, wood); } } }
+            }
+            // toit à deux pans
+            let k = hd + 1 - v.abs();
+            if !worn(u, 20, v, 16) {
+                let y = y0 + 3 + k;
+                if v == 0 { p.set_state(x, y + 1, z, state(roof, 1)); if u.abs() <= hw { p.set(x, y, z, roof); } }
+                else { p.set_state(x, y, z, state(roof, 3 | up(v < 0) << 3)); }
+            }
+        }
+    }
+    let mut put = |u: i32, v: i32, s: State| { let (dx, dz) = rot(u, v); p.set_state(x0 + dx, y0 + 1, z0 + dz, s); };
+    let look = [2u8, 1, 0, 3][face as usize & 3];
+    put(-hw + 1, -hd + 1, state(COFFRE, look << 4 | 7));
+    match salt >> 8 & 3 { 0 => put(hw - 1, -hd + 1, ETABLI as u16), 1 => put(hw - 1, -hd + 1, state(FOURNEAU, look << 4)), 2 => put(hw - 1, -hd + 1, state(COUCHE, look << 4)), _ => put(hw - 1, 0, CHAMPI_PETIT as u16) }
+}
+fn hameau(g: &Gen, p: &mut Painter, c: [i32; 3]) {
+    let [x0, y0, z0] = c;
+    let salt = hash3(g.seed ^ 0x4A5, x0, y0, z0);
+    let alive = salt & 1 == 0;
+    let n = 4 + (salt >> 1 & 1) as i32 + (salt >> 2 & 1) as i32;
+    for i in 0..n {
+        let h = hash3(salt, i, 0, 0);
+        let a = i as f32 / n as f32 * std::f32::consts::TAU + (h & 63) as f32 * 0.006;
+        let r = 12.5 + (h >> 6 & 3) as f32;
+        let (x, z) = (x0 + (a.cos() * r) as i32, z0 + (a.sin() * r) as i32);
+        // sentier jusqu'à la place
+        for k in 2..r as i32 - 2 {
+            let (px, pz) = (x0 + (a.cos() * k as f32).round() as i32, z0 + (a.sin() * k as f32).round() as i32);
+            let y = g.surf(px, pz).h.round() as i32;
+            for y in y - 1..=y + 1 { if matches!(id(p.get(px, y, pz)), HERBE | TERRE | SABLE) && id(p.get(px, y + 1, pz)) != TERRE && hash3(salt, px, 3, pz) % 100 < 78 { p.set(px, y, pz, GRAVIER); if !def(p.get(px, y + 1, pz)).solid { p.set(px, y + 1, pz, AIR); } } }
+        }
+        if let Some(y) = site(g, x, z, 3, 3.6, SEA as f32 + 1.0, 150.0) {
+            let (dx, dz) = (x0 - x, z0 - z);
+            let face = if dx.abs() > dz.abs() { if dx > 0 { 1 } else { 3 } } else if dz > 0 { 2 } else { 0 };
+            maison(g, p, [x, y.round() as i32, z], face, h);
+        }
+    }
+    // puits de la place
+    for dz in -2..=2i32 {
+        for dx in -2..=2i32 {
+            let sq = dx.abs().max(dz.abs());
+            let (x, z) = (x0 + dx, z0 + dz);
+            for y in y0 + 1..y0 + 7 { p.set(x, y, z, AIR); }
+            for y in y0 - 4..=y0 { p.set(x, y, z, if sq == 0 && y > y0 - 4 { EAU } else { MOELLON }); }
+            if sq == 1 { p.set_state(x, y0 + 1, z, state(MOELLON, if dx.abs() == dz.abs() { 0 } else { 1 })); }
+            if dx.abs() == 1 && dz.abs() == 1 { for k in 2..4 { p.set_state(x, y0 + k, z, state(PL_SAULE, 4)); } }
+            if sq <= 1 { p.set_state(x, y0 + 4, z, state(TUILE_CUIVRE, if sq == 0 { 0 } else { 1 })); }
+        }
+    }
+    // lampadaires, parfois encore allumés
+    for (i, (dx, dz)) in [(6, 5), (-6, -5), (5, -7)].into_iter().enumerate() {
+        let (x, z) = (x0 + dx, z0 + dz);
+        let y = g.surf(x, z).h.round() as i32;
+        if def(p.get(x, y + 1, z)).solid { continue; }
+        for k in 1..=3 { p.set_state(x, y + k, z, state(PL_SAULE, 4)); }
+        p.set_state(x, y + 4, z, state(LANTERNE, if alive || i == 0 { 0 } else { 1 }));
+    }
+    // jardin retourné à lui-même
+    let a = 0.5 / n as f32 * std::f32::consts::TAU;
+    let (fx, fz) = (x0 + (a.cos() * 15.0) as i32, z0 + (a.sin() * 15.0) as i32);
+    if let Some(y) = site(g, fx, fz, 3, 2.0, SEA as f32 + 1.0, 140.0) {
+        let y = y.round() as i32;
+        for dz in -2..=2i32 {
+            for dx in -2..=2i32 {
+                let (x, z) = (fx + dx, fz + dz);
+                for k in 1..4 { p.set(x, y + k, z, AIR); }
+                p.set(x, y - 1, z, TERRE);
+                if dx == 0 { p.set(x, y, z, EAU); } else { p.set(x, y, z, LABOUR); if hash3(salt, x, 1, z) % 100 < 72 { p.set_state(x, y + 1, z, state(BLE, 1 + (hash3(salt, x, 2, z) % 3) as u8)); } }
+            }
+        }
+    }
+}
+
 /// Pierre ancienne, parfois rongée.
 fn old(r: u32, x: i32, y: i32, z: i32) -> u8 {
     match hash3(r, x, y, z) % 100 { 0..=4 => ARDOISE, 5..=8 => MOELLON, 9..=12 => GRAVEE, _ => BRIQUE_ANC }
@@ -140,6 +356,18 @@ pub fn place(g: &Gen, cx: i32, cz: i32, b: &mut [u16]) {
             }
         }
     }
+    for z in (mz - 46).div_euclid(HM)..=(mz + 46).div_euclid(HM) {
+        for x in (mx - 46).div_euclid(HM)..=(mx + 46).div_euclid(HM) {
+            if let Some(c) = hameau_of(g, x, z) {
+                if (c[0] - mx).abs() < 46 && (c[2] - mz).abs() < 46 { hameau(g, &mut p, c); }
+            }
+        }
+    }
+    let mut ep: Vec<[i32; 3]> = epave_first(g).into_iter().collect();
+    for z in (mz - 30).div_euclid(EP)..=(mz + 30).div_euclid(EP) {
+        for x in (mx - 30).div_euclid(EP)..=(mx + 30).div_euclid(EP) { ep.extend(epave_of(g, x, z)); }
+    }
+    for c in ep { if (c[0] - mx).abs() < 28 && (c[2] - mz).abs() < 28 { epave(g, &mut p, c); } }
     for z in (mz - 28).div_euclid(96)..=(mz + 28).div_euclid(96) {
         for x in (mx - 28).div_euclid(96)..=(mx + 28).div_euclid(96) {
             if let Some(c) = autel_of(g, x, z) { autel(&mut p, c); }
@@ -347,6 +575,14 @@ pub fn loot(seed: u32, p: [i32; 3], kind: u8) -> Vec<Stack> {
             add(it::ECLAT, r.int(3, 7));
             add([it::MANTEAU_R, it::tool_id(3, 3), it::tool_id(3, 0), it::GRAND_FANAL][r.int(0, 3) as usize], 1);
         }
+        7 => {
+            add(it::PAIN, r.int(0, 3));
+            add(it::GRAINES, r.int(2, 6));
+            add(it::HOUILLE, r.int(0, 6));
+            add([TORCHE as u16, it::FIBRE, it::BATON][r.int(0, 2) as usize], r.int(2, 8));
+            add([it::L_CUIVRE, it::BAIES, POUSSE_CUIVRE as u16, LAINE as u16][r.int(0, 3) as usize], r.int(1, 4));
+            if r.f() < 0.25 { add([it::ECLAT, it::tool_id(3, 0), it::MANTEAU_F, it::SOUPE][r.int(0, 3) as usize], 1); }
+        }
         _ => {
             add(COEUR as u16, 1);
             add(it::ECLAT, r.int(6, 12));
@@ -366,6 +602,13 @@ pub fn loot(seed: u32, p: [i32; 3], kind: u8) -> Vec<Stack> {
 /// Caveaux et autels autour d'un point (outil de vérification).
 pub fn liste(g: &Gen, x: i32, z: i32) -> Vec<String> {
     let mut v = vec![];
+    if let Some(c) = epave_first(g) { v.push(format!("épave {c:?}")); }
+    for dz in -2..=2 {
+        for dx in -2..=2 {
+            if let Some(c) = hameau_of(g, x.div_euclid(HM) + dx, z.div_euclid(HM) + dz) { v.push(format!("hameau {c:?} {}", nom(c))); }
+            if let Some(c) = epave_of(g, x.div_euclid(EP) + dx, z.div_euclid(EP) + dz) { v.push(format!("épave {c:?}")); }
+        }
+    }
     for dz in -3..=3 {
         for dx in -3..=3 {
             if let Some(c) = caveau_of(g, x.div_euclid(V) + dx, z.div_euclid(V) + dz) { v.push(format!("caveau {c:?}")); }

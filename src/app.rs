@@ -154,11 +154,13 @@ impl App {
         let mut toggled = false;
         if playing {
             if let Some(g) = &mut self.game {
-                if g.open.is_some() && (inp.hit(K::Escape) || inp.hit(K::KeyE)) {
+                if g.open.is_some() && (inp.hit(K::Escape) || inp.hit(K::KeyE) || inp.hit(K::KeyJ)) {
                     self.bag.close(g);
                     toggled = true;
                 } else if g.ready && g.hp > 0.0 && g.sleeping.is_none() && inp.hit(K::KeyE) {
                     g.open = Some(crate::survie::Open::Bag);
+                } else if g.ready && g.hp > 0.0 && g.sleeping.is_none() && inp.hit(K::KeyJ) {
+                    g.open = Some(crate::survie::Open::Book);
                 }
             }
         }
@@ -411,7 +413,7 @@ impl App {
                     self.apply = true;
                 }
                 row += 24.0;
-                for (i, l) in ["ZQSD marcher · Espace sauter · Maj s'accroupir · Ctrl courir", "Clic casser, frapper · Clic droit poser, activer, manger · R forme du bloc", "E sac · L fanal · G jeter · F voler (créatif) · T vue · F2 photo · F3 infos"].into_iter().enumerate() {
+                for (i, l) in ["ZQSD marcher · Espace sauter · Maj s'accroupir · Ctrl courir", "Clic casser, frapper · Clic droit poser, activer, manger · R forme du bloc", "E sac · J carnet et carte · L fanal · G jeter · F voler (créatif) · T vue · F2 photo · F3 infos"].into_iter().enumerate() {
                     ui.center(cx, row + i as f32 * 11.0, l, DIM);
                 }
                 if ui.button(cx - 50.0, y + 184.0, 100.0, 18.0, "Retour", true) {
@@ -518,6 +520,24 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
     }
     tide(ui, g);
     compass(ui, g);
+    // étape en cours, puis annonce quand elle est franchie
+    if let (Some((i, t)), None) = (g.fait, g.open) {
+        let a = (t * 1.5).min(1.0) * ((5.0 - t) * 3.0).min(1.0);
+        let s = crate::carnet::PAS[i].0;
+        let bw = ui.width(s).max(70.0) + 40.0;
+        ui.rect(cx - bw / 2.0, 62.0, bw, 27.0, [0.06, 0.08, 0.15, 0.80 * a]);
+        ui.rect(cx - bw / 2.0, 62.0, bw, 1.0, [BRASS[0], BRASS[1], BRASS[2], a]);
+        ui.rect(cx - bw / 2.0, 88.0, bw, 1.0, [BRASS[0], BRASS[1], BRASS[2], a]);
+        ui.center(cx, 66.0, "Étape franchie", [BRASS[0], BRASS[1], BRASS[2], a]);
+        ui.center(cx, 77.0, s, [0.96, 0.94, 0.88, a]);
+    }
+    if !g.meta.creative && g.open.is_none() {
+        if let Some(i) = g.goal() {
+            ui.rect(6.0, 8.0, 3.0, 3.0, BRASS);
+            ui.text(12.0, 6.0, crate::carnet::PAS[i].0, [0.88, 0.80, 0.62, 0.9]);
+            if g.meta.played < 90.0 { ui.text(12.0 + ui.width(crate::carnet::PAS[i].0) + 8.0, 6.0, "J : carnet", DIM); }
+        }
+    }
     if g.hop > 0.0 {
         ui.rect(0.0, 0.0, w, h, [1.0, 0.93, 0.75, g.hop.min(1.0)]);
     }

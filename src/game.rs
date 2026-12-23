@@ -47,6 +47,10 @@ pub struct Meta {
     pub seen: Vec<[i32; 3]>,
     pub tips: u8,
     pub nefs: Vec<crate::nef::NefS>,
+    pub goals: u32,
+    pub flags: u32,
+    pub lieux: Vec<([i32; 3], u8)>,
+    pub vu: rustc_hash::FxHashSet<(i16, i16)>,
 }
 /// Bête paisible conservée avec le monde.
 #[derive(Serialize, Deserialize, Clone)]
@@ -63,7 +67,7 @@ impl Default for Meta {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![],
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(),
         }
     }
 }
@@ -150,6 +154,8 @@ pub struct Game {
     pub nefs: Vec<crate::nef::Nef>,
     pub helm: Option<usize>,
     pub outside: bool,
+    /// étape tout juste franchie, et durée d'affichage restante
+    pub fait: Option<(usize, f32)>,
     pub sky: crate::meteo::Meteo,
 }
 
@@ -214,7 +220,7 @@ impl Game {
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
             open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0,
             mobs: meta.mobs.iter().map(|s| { let mut m = crate::mobs::Mob::new(s.k, DVec3::from(s.p), s.seed); m.var = s.var; m.hp = s.hp; m.tame = s.tame; m }).collect(),
-            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, near_ph: vec![], ph_t: 0.0, hop: 0.0, nefs: meta.nefs.iter().map(crate::nef::Nef::load).collect(), helm: None, outside: false, sky: Default::default(), meta,
+            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, near_ph: vec![], ph_t: 0.0, hop: 0.0, nefs: meta.nefs.iter().map(crate::nef::Nef::load).collect(), helm: None, outside: false, fait: None, sky: Default::default(), meta,
         }
     }
     pub fn save(&mut self) {
@@ -352,6 +358,11 @@ impl Game {
         if self.ph_t < 0.0 {
             self.ph_t = 0.7;
             self.phares_step();
+            self.carnet_step();
+        }
+        if let (Some(f), None) = (&mut self.fait, self.open) {
+            f.1 -= dt;
+            if f.1 <= 0.0 { self.fait = None; }
         }
         self.hop = (self.hop - dt * 0.8).max(0.0);
         self.hit_t += dt;

@@ -29,6 +29,7 @@ ids! {
     VOILE=49, OMBRE=50, HERBES=51, FLEUR_A=52, FLEUR_B=53, FLEUR_C=54, BUISSON=55, ROSEAU=56,
     CHAMPI_PETIT=57, ALGUE=58, CORAIL=59, BUISSON_SEC=60, AIGUILLON=61, FOUGERE=62, BRIQUE_ANC=63,
     CRISTAL=64, LABOUR=65, BLE=66, COEUR=67, SOCLE=68, FOYER=69, GRAVEE=70,
+    POUSSE_AUBIER=71, POUSSE_CUIVRE=72, POUSSE_PIN=73, POUSSE_SAULE=74,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -101,7 +102,7 @@ pub mod tx {
         PORTE_B=63, PORTE_H=64, ECHELLE=65, VOILE=66, OMBRE=67, HERBES=68, FLEUR_A=69, FLEUR_B=70,
         FLEUR_C=71, BUISSON=72, BUISSON_B=73, ROSEAU=74, CHAMPI_P=75, ALGUE=76, CORAIL=77, SEC=78,
         AIG_C=79, AIG_H=80, FOUGERE=81, BRIQUE_ANC=82, CRISTAL=83, LABOUR=84, BLE=85, COEUR=89, SOCLE=90,
-        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, COUNT=105,
+        FEU=91, METAL=92, FISSURE=93, FOYER_H=101, FOYER_C=102, FOYER_ON=103, GRAVEE=104, POUSSE=105, COUNT=109,
     }
 }
 
@@ -232,6 +233,9 @@ fn build() -> Vec<Block> {
     set(SOCLE, cube("Socle", all(tx::SOCLE), -1.0, Pick, 9, Stone));
     set(FOYER, Block { light: [15, 13, 9], ..cube("Foyer de phare", col(tx::FOYER_C, tx::FOYER_H), -1.0, Pick, 9, Glass) });
     set(GRAVEE, sc(cube("Pierre gravée", all(tx::GRAVEE), 2.4, Pick, 1, Stone)));
+    for (k, n) in ["Pousse d'aubier", "Pousse de cuivrier", "Pousse de pin bleu", "Pousse de saule rose"].into_iter().enumerate() {
+        set(POUSSE_AUBIER + k as u8, cross(n, tx::POUSSE + k as u16));
+    }
     v
 }
 

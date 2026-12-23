@@ -280,7 +280,7 @@ pub fn drops(s: b::State, tier: u8, right_tool: bool, rnd: &mut dyn FnMut() -> f
         b::BUISSON => vec![Stack::new(BAIES, if b::meta(s) & 1 == 1 { 2 + (rnd() * 2.0) as u16 } else { 1 })],
         b::FEUILLES_AUBIER..=b::FEUILLES_SAULE => {
             let r = rnd();
-            if r < 0.10 { one(BATON) } else if r < 0.16 { one(FIBRE) } else if r < 0.19 { one(BAIES) } else { vec![] }
+            if r < 0.055 { one(b::POUSSE_AUBIER as u16 + (i - b::FEUILLES_AUBIER) as u16) } else if r < 0.13 { one(BATON) } else if r < 0.18 { one(FIBRE) } else if r < 0.21 { one(BAIES) } else { vec![] }
         }
         b::BLE => if b::meta(s) & 3 == 3 { vec![Stack::new(EPI, 1 + (rnd() * 2.0) as u16), Stack::new(GRAINES, 1 + (rnd() * 2.0) as u16)] } else { one(GRAINES) },
         b::PORTE => if b::meta(s) & 1 == 0 { one(i as u16) } else { vec![] },
@@ -339,7 +339,7 @@ pub fn pixel(i: u16) -> Option<impl Fn(i32, i32) -> Option<[u8; 3]>> {
     })
 }
 pub fn all() -> Vec<u16> {
-    let mut v: Vec<u16> = (1..=b::GRAVEE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER].contains(&(*i as u8))).collect();
+    let mut v: Vec<u16> = (1..=b::POUSSE_SAULE as u16).filter(|i| ![b::EAU, b::BLE, b::LABOUR, b::SOCLE, b::FOYER].contains(&(*i as u8))).collect();
     v.extend(BATON..=LUEUR);
     v.extend(FANAL..=MANTEAU_R);
     v.extend(OUTILS..OUTILS + 20);

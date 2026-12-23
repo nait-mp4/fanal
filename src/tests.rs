@@ -22,6 +22,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "phare" => phare(b),
         "nef" => nef(b),
         "temps" => temps(b),
+        "carnet" => carnet(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -682,6 +683,93 @@ fn temps(b: &mut Bot) {
     b.g().break_block(q, ALGUE as u16);
     let k = id(b.g().world.get(q.x, q.y, q.z));
     b.check("une algue arrachée laisse l'eau", k == EAU);
+}
+/// Carnet, épave à ranimer, hameau, pousses.
+fn carnet(b: &mut Bot) {
+    use crate::carnet as ca;
+    use crate::items as it;
+    use crate::ruins;
+    use crate::survie::Open;
+    let g = Game::create("Essai carnet", "fanal", false, 6);
+    b.a.play(g);
+    b.g().no_spawn = true;
+    b.load();
+    b.g().mobs.clear();
+    b.g().time = env_time(1, 9.0);
+    let a = b.g().goal();
+    b.g().inv[0] = Stack::new(TRONC_AUBIER as u16, 3);
+    b.hold(&[], 0.9);
+    let c1 = b.g().goal();
+    b.check(&format!("un tronc fait avancer le carnet ({a:?} → {c1:?})"), a == Some(0) && c1 == Some(1));
+    b.press(K::KeyJ);
+    let o = b.g().open;
+    b.a.bag.page = 1;
+    b.hold(&[], 0.3);
+    let n = b.a.bag.tiles.len();
+    b.press(K::KeyJ);
+    let o2 = b.g().open;
+    b.check(&format!("J ouvre et ferme le carnet, la carte se dessine ({n} cases)"), o == Some(Open::Book) && o2.is_none() && n > 1500);
+    // pousses : chacune donne son arbre
+    let p = arena(b, 12);
+    for k in 0..4u8 {
+        let q = p + IVec3::new([-8, 8, -8, 8][k as usize], 0, [-8, -8, 8, 8][k as usize]);
+        b.g().world.set(q.x, q.y, q.z, (POUSSE_AUBIER + k) as u16);
+    }
+    b.hold(&[], 0.1);
+    let mut grown = 0;
+    for k in 0..4u8 {
+        let q = p + IVec3::new([-8, 8, -8, 8][k as usize], 0, [-8, -8, 8, 8][k as usize]);
+        b.g().grow(q, k);
+        grown += (id(b.g().world.get(q.x, q.y + 1, q.z)) == TRONC_AUBIER + k) as i32;
+    }
+    b.check(&format!("les quatre pousses deviennent des arbres ({grown}/4)"), grown == 4);
+    // épave : le coeur est froid, deux éclats le raniment, et la coque s'arrache
+    let l = ruins::liste(&b.g().world.gen, 0, 0);
+    let at = |s: &str| -> [i32; 3] { let l = l.iter().find(|x| x.starts_with(s)).unwrap(); let (i, j) = (l.find('[').unwrap(), l.find(']').unwrap()); let v: Vec<i32> = l[i + 1..j].split(", ").map(|v| v.parse().unwrap()).collect(); [v[0], v[1], v[2]] };
+    let e = at("épave");
+    let sp = b.g().meta.spawn;
+    let d = (e[0] as f64 - sp[0]).hypot(e[2] as f64 - sp[2]);
+    let h = IVec3::new(e[0], e[1] + 3, e[2]);
+    let go = |b: &mut Bot, p: DVec3| { b.g().pl.pos = p; b.g().pl.prev = p; b.g().pl.vel = glam::Vec3::ZERO; b.g().pl.peak = p.y; };
+    go(b, h.as_dvec3() + DVec3::new(0.5, 1.02, 0.5));
+    b.load();
+    b.hold(&[], 0.8);
+    let s = b.g().world.get(h.x, h.y, h.z);
+    let known = b.g().meta.lieux.iter().any(|l| l.0 == e);
+    b.check(&format!("une épave à {d:.0} blocs du départ, cœur froid, notée au carnet"), s == state(COEUR, 2) && d < 280.0 && known);
+    b.g().activate_heart(h);
+    let cold = id(b.g().world.get(h.x, h.y, h.z)) == COEUR && b.g().nefs.is_empty();
+    b.g().inv[3] = Stack::new(it::ECLAT, 5);
+    b.g().activate_heart(h);
+    let left = b.g().inv[3].n;
+    b.g().activate_heart(h);
+    b.hold(&[K::Space], 4.0);
+    let (n, y) = b.g().nefs.first().map_or((0, 0.0), |n| (n.map.len(), n.pos.y - h.y as f64));
+    b.check(&format!("deux éclats la raniment (reste {left}) : {n} blocs s'élèvent de {y:.1}"), cold && left == 3 && n > 150 && y > 8.0);
+    let f = b.g().meta.flags & ca::VOL != 0;
+    b.check("l'envol est noté", f);
+    b.g().helm = None;
+    // hameau
+    let m = at("hameau");
+    go(b, DVec3::new(m[0] as f64 + 3.5, m[1] as f64 + 3.0, m[2] as f64 + 0.5));
+    b.load();
+    b.hold(&[], 1.0);
+    let (mut chests, mut lamps, mut loot) = (0, 0, 0);
+    for z in -20..=20 { for x in -20..=20 { for y in -6..14 {
+        let q = IVec3::new(m[0] + x, m[1] + y, m[2] + z);
+        let s = b.g().world.get(q.x, q.y, q.z);
+        if id(s) == COFFRE { chests += 1; b.g().fill_chest(q, s); loot += b.g().chests[&(q.x, q.y, q.z)].iter().filter(|s| !s.empty()).count(); }
+        lamps += (id(s) == LANTERNE) as i32;
+    } } }
+    let known = b.g().meta.lieux.iter().any(|l| l.0 == m);
+    b.check(&format!("hameau : {chests} coffres, {loot} trouvailles, {lamps} lampadaires"), chests >= 3 && loot > 6 && lamps >= 1 && known);
+    // le carnet survit au rechargement
+    let (v, g0) = (b.g().meta.vu.len(), b.g().meta.goals);
+    b.g().save();
+    b.a.game = None;
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai carnet").unwrap();
+    b.check(&format!("carte et étapes conservées ({v} cases, {} étapes)", g0.count_ones()), mt.vu.len() == v && mt.goals == g0 && g0.count_ones() >= 3);
+    b.a.play(Game::open(Some(dir), mt, 5));
 }
 fn c_of(p: IVec3) -> DVec3 {
     c(p)

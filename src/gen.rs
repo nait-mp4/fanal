@@ -402,7 +402,7 @@ impl Gen {
                     }
                 }
                 let y = s.h.round() as i32 + 1;
-                if y <= SEA || y > 200 || self.entrance(x, z) {
+                if y <= SEA || y > 200 || self.entrance(x, z) || crate::ruins::bare(self, x, z) {
                     continue;
                 }
                 let slope = (self.surf(x + 2, z).h - s.h).abs().max((self.surf(x, z + 2).h - s.h).abs());

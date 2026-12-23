@@ -633,6 +633,18 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             }
             q
         }
+        tx::POUSSE..=108 => {
+            let mut q = NONE;
+            let k = (t - tx::POUSSE) as usize;
+            let pal: [&[u32]; 4] = [&[0x3f7a2c, 0x5fa03a, 0x8cc850], &[0xa84e1c, 0xd9772a, 0xf5ab4a], &[0x1f6668, 0x2f8c88, 0x5cbcae], &[0xb8708e, 0xe09ab4, 0xffd0dc]];
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            if (fx - 16.0 - (fy * 0.3).sin() * 0.8).abs() < 1.3 && y > 12 { q = px(ramp(&[0x4a3222, 0x6d4a30, 0x8d6644], 0.6, x, y), 0.3); }
+            for (cx, cy, cr) in [(16.0, 9.0, 5.6), (10.0, 14.0, 4.2), (22.0, 13.0, 4.4), (12.5, 19.0, 2.8), (20.0, 20.0, 2.6)] {
+                let d = if k == 2 { (fx - 16.0).abs() / 7.5 + (fy - 3.0) / 20.0 * 0.4 + if fy < 3.0 || fy > 23.0 || (fx - 16.0).abs() > (fy - 2.0) * 0.42 { 9.0 } else { 0.0 } } else { ((fx - cx) / cr).hypot((fy - cy) / (cr * 0.8)) };
+                if d < 0.86 + 0.24 * r(907 + t as u32, x, y) { q = px(ramp(pal[k], 1.0 - d * 0.75, x, y), 0.6); }
+            }
+            q
+        }
         tx::ALGUE => {
             // laminaire : tige ondulante et frondes alternées, raccord vertical parfait
             let mut q = NONE;

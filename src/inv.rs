@@ -13,6 +13,9 @@ pub struct BagUi {
     pub hand: Stack,
     cat: usize,
     scroll: i32,
+    pub page: u8,
+    pub zoom: i32,
+    pub tiles: rustc_hash::FxHashMap<(i32, i32, i32), [u8; 3]>,
 }
 /// Où cliquer pour ranger vite.
 #[derive(Clone, Copy, PartialEq)]
@@ -157,6 +160,9 @@ impl BagUi {
     pub fn show(&mut self, ui: &mut Ui, g: &mut Game, inp: &Input, open: Open) {
         let (w, h) = (ui.w, ui.h);
         ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.45));
+        if open == Open::Book {
+            return self.carnet(ui, g, inp);
+        }
         if let Open::Phare(p) = open {
             return self.voyage(ui, g, inp, p);
         }
