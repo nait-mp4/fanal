@@ -51,6 +51,10 @@ pub struct Meta {
     pub flags: u32,
     pub lieux: Vec<([i32; 3], u8)>,
     pub vu: rustc_hash::FxHashSet<(i16, i16)>,
+    /// lumières que le Léviathan garde encore
+    pub levi: [f32; 5],
+    pub aubes: Vec<[i32; 3]>,
+    pub braises: Vec<([i32; 3], f32)>,
 }
 /// Bête paisible conservée avec le monde.
 #[derive(Serialize, Deserialize, Clone)]
@@ -67,7 +71,7 @@ impl Default for Meta {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(),
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], braises: vec![],
         }
     }
 }
@@ -154,6 +158,16 @@ pub struct Game {
     pub nefs: Vec<crate::nef::Nef>,
     pub helm: Option<usize>,
     pub outside: bool,
+    pub levi: Option<crate::leviathan::Levi>,
+    pub levi_day: u32,
+    pub levi_wait: f32,
+    pub omen: u32,
+    /// la nuit s'achève en accéléré
+    pub aube: bool,
+    pub darts: Vec<crate::mobs::Shot>,
+    pub shoot_t: f32,
+    /// coup porté, pour le réticule
+    pub mark: f32,
     /// étape tout juste franchie, et durée d'affichage restante
     pub fait: Option<(usize, f32)>,
     pub sky: crate::meteo::Meteo,
@@ -220,7 +234,7 @@ impl Game {
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
             open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0,
             mobs: meta.mobs.iter().map(|s| { let mut m = crate::mobs::Mob::new(s.k, DVec3::from(s.p), s.seed); m.var = s.var; m.hp = s.hp; m.tame = s.tame; m }).collect(),
-            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, near_ph: vec![], ph_t: 0.0, hop: 0.0, nefs: meta.nefs.iter().map(crate::nef::Nef::load).collect(), helm: None, outside: false, fait: None, sky: Default::default(), meta,
+            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, near_ph: vec![], ph_t: 0.0, hop: 0.0, nefs: meta.nefs.iter().map(crate::nef::Nef::load).collect(), helm: None, outside: false, fait: None, levi: None, levi_day: 0, levi_wait: 0.0, omen: 0, aube: false, darts: vec![], shoot_t: 0.0, mark: 0.0, sky: Default::default(), meta,
         }
     }
     pub fn save(&mut self) {
@@ -352,6 +366,8 @@ impl Game {
         self.drops_step(dt);
         self.furnaces_step(dt);
         self.mobs_step(dt);
+        self.levi_step(dt);
+        self.darts_step(dt);
         self.nef_fx(dt);
         self.meteo_step(dt);
         self.ph_t -= dt;
@@ -446,6 +462,19 @@ impl Game {
                     self.breaking = None;
                     return;
                 }
+            }
+        }
+        // une lumière du Léviathan à portée de lame
+        if inp.lmb_p && self.levi.is_some() {
+            if let Some((k, _)) = self.levi_ray(self.pl.eye(1.0), self.pl.dir().as_dvec3(), 4.6) {
+                let f = (self.hit_t / 0.42).min(1.0);
+                self.hit_t = 0.0;
+                self.swing = 1.0;
+                self.cool = 0.25;
+                self.wound(k, crate::items::attack(self.held().id) * (0.3 + 0.7 * f));
+                if crate::items::tool(self.held().id).is_some() { self.wear(1); }
+                self.breaking = None;
+                return;
             }
         }
         // bêtes d'abord
@@ -806,6 +835,8 @@ impl Game {
         self.drop_geo(r, cp, &mut ents);
         self.mob_geo(&r.rigs, cp, &mut ents);
         self.phare_geo(&r.rigs, cp, &mut ents);
+        self.levi_geo(&r.rigs, cp, &mut ents);
+        self.dart_geo(&r.rigs, cp, &mut ents);
         self.nef_geo(r, cp, &mut ents);
         self.gardien_geo(&r.rigs, cp, &mut ents);
         let mut view_ents = vec![];
@@ -826,7 +857,7 @@ impl Game {
         let open = self.world.sky_light(eb.x, eb.y, eb.z) as f32 / 15.0;
         Frame {
             time: self.clock, sky, lantern, wx: self.wx(),
-            lamps: self.nef_lamps(cp).into_iter().chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
+            lamps: self.levi_lamps(cp).into_iter().chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
             underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, open, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
             beacons: self.beacons(cp),
             far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents, view_ents, parts, ui: vec![], cam,

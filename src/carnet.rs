@@ -12,7 +12,7 @@ use crate::ui::*;
 
 pub const CASE: i32 = 64;
 /// (titre, explication)
-pub const PAS: [(&str, &str); 14] = [
+pub const PAS: [(&str, &str); 15] = [
     ("Abattre un arbre", "Mains nues, clic gauche maintenu sur un tronc."),
     ("Tailler une pioche", "Sac (E) : tronc, planches, bâtons, puis l'outil."),
     ("Porter une lumière", "Houille et bâton font une torche. Le fanal attend au pied du premier phare."),
@@ -27,6 +27,7 @@ pub const PAS: [(&str, &str); 14] = [
     ("Prendre son envol", "Une épave dort non loin. Son cœur réclame deux éclats."),
     ("Marcher sur une île du ciel", "Tout là-haut, un autel garde un trésor."),
     ("Éveiller trois phares", "Chaque phare affaiblit la marée. Quelque chose le sent."),
+    ("Rendre l'aube", "Trois phares éveillés, attendez la nuit à ciel ouvert. Un lance-lueur sera utile."),
 ];
 pub const CAVEAU: u32 = 1;
 pub const VOL: u32 = 2;

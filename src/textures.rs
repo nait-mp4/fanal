@@ -731,6 +731,23 @@ fn paint(t: u16, x: i32, y: i32) -> Px {
             }
             q
         }
+        tx::BRAISE => {
+            let (fx, fy) = (x as f32 - 15.5, y as f32 - 15.5);
+            let star = 1.0 / (0.12 + (fx * fy).abs() * 0.09 + (fx * fx + fy * fy) * 0.012);
+            if star > 2.0 { Px { e: 1.0, ..px(ramp(&[0xff9a3a, 0xffd76a, 0xfff6cc], (star - 2.0) * 0.25, x, y), 0.4) } } else { NONE }
+        }
+        tx::AUBE => {
+            let (fx, fy) = (x as f32 - 15.5, y as f32 - 15.5);
+            let d = fx.hypot(fy);
+            let a = fy.atan2(fx);
+            let edge = x < 2 || y < 2 || x > 29 || y > 29;
+            if edge { Px { s: 0.8, ..px(rgb(if (x + y) % 5 == 0 { 0xfff0c0 } else { 0xe0b566 }), 1.2) } }
+            else {
+                let ray = (a * 8.0).cos() * 0.5 + 0.5;
+                let k = 1.0 - d / 21.0 + if d > 7.0 { ray * 0.28 } else { 0.35 };
+                Px { e: 0.7 + 0.3 * k.clamp(0.0, 1.0), s: 0.8, ..px(ramp(&[0xe0567a, 0xff8f5a, 0xffc86a, 0xfff6d0], k, x, y), 0.4) }
+            }
+        }
         tx::COEUR => {
             let d = disc(x, y, 16.0, 16.0, 10.0, 10.0);
             if d < 1.0 {

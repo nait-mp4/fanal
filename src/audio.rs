@@ -161,6 +161,8 @@ fn code(s: Sfx) -> u32 {
         Sfx::Phase => 12,
         Sfx::Engine => 13,
         Sfx::Thunder => 14,
+        Sfx::Roar => 15,
+        Sfx::Tir => 16,
         Sfx::Mob(k, w) => 200 + k as u32 * 10 + w as u32,
     }
 }
@@ -219,6 +221,18 @@ pub fn bank() -> Bank {
             boom * 2.4 + crack
         }), 0.95)
     }).collect());
+    // rugissement du Léviathan : trois gorges désaccordées sur un souffle grave
+    put(15, (0..2).map(|i| {
+        let p = 46.0 + 7.0 * i as f32;
+        let a = voice(&mut r, 3.4, &|k| p * (1.0 + 0.9 * (k * 3.14).sin() - 0.3 * k), 260.0, 780.0, 1.1, 0.45, 0.02);
+        let c = voice(&mut r, 3.2, &|k| p * 1.51 * (1.0 + 0.7 * (k * 3.14).sin()), 420.0, 1300.0, 1.3, 0.35, 0.03);
+        let e = voice(&mut r, 2.8, &|k| p * 6.1 * (1.0 + 0.5 * k - 0.9 * k * k), 900.0, 2100.0, 0.5, 0.3, 0.06);
+        let mut f = Svf::default();
+        let w = norm(make(3.6, |t, _| f.run(r.f() * 2.0 - 1.0, 110.0 + 120.0 * (t * 0.9).sin(), 1.4).0 * (t / 3.6 * 3.14).sin()), 0.9);
+        norm(mix(mix(mix(a, &c, 0.08, 0.8), &e, 0.3, 0.35), &w, 0.0, 0.7), 0.95)
+    }).collect());
+    // lance-lueur : corde, puis tintement
+    put(16, (0..3).map(|i| { let a = thud(&mut r, 0.16, 700.0, 1.6, 30.0, 1.2, 170.0 + 14.0 * i as f32, 0.0); let c = bell(1480.0 + 120.0 * i as f32, 0.35, &[(1.0, 0.5, 13.0), (2.3, 0.3, 18.0)]); mix(a, &c, 0.01, 0.35) }).collect());
     // --- bêtes : 0 appel, 1 blessure, 2 mort, 3 attaque ou effroi, 4 particulier
     let m = |k: u8, w: u32| 200 + k as u32 * 10 + w;
     put(m(MOUTELLE, 0), (0..3).map(|i| { let p = 210.0 + 24.0 * i as f32; voice(&mut r, 0.75, &|k| p * (1.0 + 0.22 * (k * 3.14).sin() - 0.15 * k), 520.0, 1250.0, 0.18, 0.08, 0.035) }).collect());

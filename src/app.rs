@@ -514,6 +514,24 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
     for (x, y, a, b) in [(-3.0, 0.0, 2.0, 1.0), (2.0, 0.0, 2.0, 1.0), (0.0, -3.0, 1.0, 2.0), (0.0, 2.0, 1.0, 2.0)] {
         ui.rect(cx + x, cy + y, a, b, hex(0xfff6e0, 0.85));
     }
+    if g.mark > 0.0 {
+        let k = (g.mark * 4.0).min(1.0);
+        for (x, y) in [(-5.0, -5.0), (4.0, -5.0), (-5.0, 4.0), (4.0, 4.0)] {
+            ui.rect(cx + x, cy + y, 1.0, 1.0, [1.0, 0.85, 0.45, k]);
+            ui.rect(cx + x * 0.8, cy + y * 0.8, 1.0, 1.0, [1.0, 0.85, 0.45, k]);
+        }
+    }
+    if let Some(l) = &g.levi {
+        // cinq lumières à délivrer
+        let on = (l.t * 6.0).sin() > 0.0 && l.st == crate::leviathan::Lv::Vise;
+        ui.center(cx, 25.0, "LÉVIATHAN D'ENCRE", if on { RED } else { CREAM });
+        for k in 0..5 {
+            let x = cx - 62.0 + k as f32 * 25.0;
+            let v = (g.meta.levi[k] / crate::leviathan::VIE).clamp(0.0, 1.0);
+            ui.rect(x, 36.0, 24.0, 6.0, hex(0x141a2b, 0.85));
+            ui.rect(x + 1.0, 37.0, 22.0 * v, 4.0, if l.flash[k] > 0.3 { CREAM } else { BRASS });
+        }
+    }
     hotbar(ui, g, cx, h - 24.0);
     if !g.meta.creative {
         vitals(ui, g, cx, h - 37.0);
@@ -562,7 +580,7 @@ fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
         ui.center(cx, h - 58.0, SHAPES[g.shape as usize], [BRASS[0], BRASS[1], BRASS[2], (g.shape_t * 2.0).min(1.0)]);
     }
     for (i, (t, l)) in g.toast.iter().enumerate() {
-        ui.text(6.0, 20.0 + i as f32 * 11.0, t, [0.96, 0.94, 0.88, l.min(1.0)]);
+        ui.text(6.0, if g.levi.is_some() { 50.0 } else { 20.0 } + i as f32 * 11.0, t, [0.96, 0.94, 0.88, l.min(1.0)]);
     }
     if debug {
         let p = g.pl.pos;

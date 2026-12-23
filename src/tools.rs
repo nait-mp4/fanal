@@ -87,6 +87,9 @@ pub fn run(args: &[String]) -> i32 {
         }
         let r = render(&format!("{p}/matieres.wav"), 18.0, &|_| mute, &cues).unwrap();
         println!("matières : crête {:.2}, moyenne {:.3}", r.0, r.1);
+        let cues = [(0.2, Sfx::Roar), (4.5, Sfx::Thunder), (10.5, Sfx::Tir), (11.2, Sfx::Tir), (12.0, Sfx::Engine), (14.0, Sfx::Tide)];
+        let r = render(&format!("{p}/grands.wav"), 21.0, &|_| mute, &cues).unwrap();
+        println!("grands : crête {:.2}, moyenne {:.3}", r.0, r.1);
         let mut cues = vec![];
         for (i, k) in [0u8, 1, 5, 6, 7].into_iter().enumerate() {
             for w in 0..5 {
@@ -251,6 +254,20 @@ pub fn run(args: &[String]) -> i32 {
             }
             if let Some(k) = o.nums("--mouille") {
                 g.sky.wet = k[0] as f32;
+            }
+            if let Some(k) = o.nums("--levi") {
+                // Léviathan : secondes déjà passées, lumières restantes
+                g.meta.levi = std::array::from_fn(|i| if (i as f64) < k.get(1).copied().unwrap_or(5.0) { crate::leviathan::VIE } else { 0.0 });
+                g.summon();
+                for _ in 0..(k[0] * 60.0) as i32 { g.levi_step(1.0 / 60.0); }
+                g.shots.clear();
+                g.parts.clear();
+                // regard porté sur un point du corps
+                if let (Some(l), Some(d)) = (&g.levi, o.nums("--vers")) {
+                    let v = (l.at(d[0]) - g.pl.eye(1.0)).normalize().as_vec3();
+                    g.pl.yaw = (-v.x).atan2(-v.z);
+                    g.pl.pitch = v.y.asin();
+                }
             }
             if o.has("--phare") {
                 // premier phare, allumé

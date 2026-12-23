@@ -14,6 +14,7 @@ mod phares;
 mod nef;
 mod meteo;
 mod carnet;
+mod leviathan;
 mod mobs;
 mod sculpt;
 mod models;

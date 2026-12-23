@@ -23,6 +23,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "nef" => nef(b),
         "temps" => temps(b),
         "carnet" => carnet(b),
+        "levi" => levi(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -684,6 +685,140 @@ fn temps(b: &mut Bot) {
     let k = id(b.g().world.get(q.x, q.y, q.z));
     b.check("une algue arrachée laisse l'eau", k == EAU);
 }
+/// Lance-lueur, voile à distance, puis le Léviathan de bout en bout.
+fn levi(b: &mut Bot) {
+    use crate::items as it;
+    use crate::leviathan::{Lv, ORG};
+    let g = Game::create("Essai Leviathan", "fanal", false, 6);
+    b.a.play(g);
+    b.g().no_spawn = true;
+    b.load();
+    b.g().mobs.clear();
+    b.g().time = env_time(3, 22.0);
+    let p = arena(b, 16);
+    b.hold(&[], 0.3);
+    // un pont de voile, éteint, s'éclaire de loin
+    for z in 4..14 { b.g().world.set(p.x, p.y + 1, p.z - z, VOILE as u16); }
+    let wall = IVec3::new(p.x, p.y + 1, p.z - 14);
+    b.g().world.set(wall.x, wall.y, wall.z, MOELLON as u16);
+    b.g().inv[0] = Stack::new(it::LANCE, 1);
+    b.g().inv[1] = Stack::new(it::DARD, 64);
+    b.g().inv[2] = Stack::new(it::DARD, 64);
+    b.g().sel = 0;
+    b.hold(&[], 0.4);
+    let gl = crate::player::Glow::default();
+    let far = |g: &Game| (4..14).filter(|z| crate::player::phase_solid(&g.world, VOILE as u16, p.x, p.y + 1, p.z - z, &gl)).count();
+    let dark = far(b.g());
+    b.look_at(c(wall) + DVec3::new(0.0, 0.0, 0.5));
+    b.mouse(false, 0.05);
+    b.hold(&[], 0.8);
+    let lit = far(b.g());
+    let br = b.g().meta.braises.len();
+    b.check(&format!("un dard rend le pont de voile solide à 14 blocs ({dark} → {lit} blocs, {br} braise)"), dark == 0 && lit >= 6 && br == 1);
+    b.hold(&[], 41.0);
+    let out = far(b.g());
+    let nobr = b.g().meta.braises.is_empty();
+    b.check("la braise s'éteint et le pont s'efface", out == 0 && nobr);
+    for z in 4..15 { b.g().world.set(p.x, p.y + 1, p.z - z, 0); }
+    // un rôdeur
+    b.g().spawn(crate::mobs::RODEUR, c(p) + DVec3::new(0.0, -0.4, -10.0));
+    let mut n = 0;
+    while b.g().count(|k| k == crate::mobs::RODEUR) > 0 && n < 14 {
+        let q = b.g().mobs[0].p + DVec3::Y * 1.2;
+        b.look_at(q);
+        b.mouse(false, 0.03);
+        b.hold(&[], 0.45);
+        n += 1;
+    }
+    b.check(&format!("un rôdeur tombe sous les dards ({n} tirs)"), n <= 5);
+    b.g().mobs.clear();
+    // trois phares : il vient
+    b.g().hp = 20.0;
+    b.g().no_spawn = false;
+    b.g().meta.phares = vec![[9000, 80, 0], [9000, 80, 900]];
+    for _ in 0..90 { b.hold(&[], 0.1); b.g().mobs.clear(); }
+    let two = b.g().levi.is_none();
+    b.g().meta.phares.push([9900, 80, 0]);
+    for _ in 0..90 { b.hold(&[], 0.1); b.g().mobs.clear(); }
+    let three = b.g().levi.is_some();
+    b.check("deux phares ne l'éveillent pas, trois l'appellent", two && three);
+    b.g().no_spawn = true;
+    // une lumière sur sa route l'aveugle
+    let me = b.g().pl.pos;
+    for (x, z) in [(3, 0), (-3, 0), (0, 3), (0, -3)] { b.g().put(p + IVec3::new(x, 0, z), TORCHE as u16); }
+    let (mut stun, mut hurt, mut t) = (false, 0, 0.0);
+    while t < 60.0 && !stun {
+        b.hold(&[], 0.1);
+        t += 0.1;
+        let g = b.g();
+        g.mobs.clear();
+        if g.hp < 19.0 { hurt += 1; }
+        g.hp = 20.0;
+        g.pl.pos = me;
+        stun = g.levi.as_ref().map_or(false, |l| l.st == Lv::Sonne);
+    }
+    b.check(&format!("sa charge se brise sur la lumière des torches (en {t:.0} s, {hurt} coups reçus)"), stun);
+    // le combat : le robot vise les lumières avec un peu d'avance
+    let (mut shots, mut t, mut day0) = (0, 0.0, 0.0);
+    while t < 240.0 && b.g().levi.is_some() {
+        let g = b.g();
+        g.hp = 20.0;
+        g.food = 20.0;
+        g.mobs.clear();
+        g.pl.pos = me;
+        if items_n(g) < 20 { g.inv[2] = Stack::new(it::DARD, 64); }
+        day0 = g.time;
+        let e = g.pl.eye(1.0);
+        let l = g.levi.as_ref().unwrap();
+        let mut best = None;
+        if !matches!(l.st, Lv::Leve | Lv::Plonge | Lv::Meurt) {
+            for k in 0..5 {
+                if g.meta.levi[k] > 0.0 {
+                    let q = l.seg(ORG[k]);
+                    let d = (q - e).length();
+                    if d < 46.0 && q.y > e.y - 1.0 && best.map_or(true, |b: (f64, DVec3)| d < b.0) {
+                        let v = (l.at(3.0 + ORG[k] as f64 * 2.45 - 0.5) - q) / 0.5 * l.vel.length() as f64;
+                        let tt = d / 52.0;
+                        best = Some((d, q + v * tt + DVec3::Y * (5.5 * tt * tt - 1.2 * tt)));
+                    }
+                }
+            }
+        }
+        if let Some((_, q)) = best {
+            b.look_at(q);
+            b.mouse(false, 0.02);
+            shots += 1;
+            b.hold(&[], 0.43);
+            t += 0.45;
+        } else {
+            b.hold(&[], 0.2);
+            t += 0.2;
+        }
+    }
+    let win = b.g().levi.is_none() && b.g().meta.flags & crate::carnet::AUBE != 0;
+    b.check(&format!("le Léviathan se défait en {t:.0} s et {shots} dards"), win && shots > 8);
+    b.hold(&[], 6.0);
+    let td = crate::env::tod(b.g().time);
+    let fast = b.g().time - day0;
+    b.check(&format!("l'aube se lève aussitôt (heure {:.1}, {fast:.0} s sautées)", td * 24.0), (0.25..0.4).contains(&td));
+    let got = it::count(&b.g().inv, &|i| i == COEUR_AUBE as u16) + b.g().drops.iter().filter(|d| d.s.id == COEUR_AUBE as u16).count() as u32;
+    b.check("il laisse un cœur d'aube", got >= 1);
+    b.g().meta.phares.clear();
+    let q = p + IVec3::new(2, 0, 2);
+    let before = b.g().warded(c(q));
+    b.g().put(q, COEUR_AUBE as u16);
+    let (w1, w2) = (b.g().warded(c(q) + DVec3::X * 40.0), b.g().warded(c(q) + DVec3::X * 60.0));
+    b.g().save();
+    b.a.game = None;
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai Leviathan").unwrap();
+    let kept = mt.aubes.len() == 1 && mt.flags & crate::carnet::AUBE != 0;
+    b.a.play(Game::open(Some(dir), mt, 5));
+    b.load();
+    let s = b.g().world.get(q.x, q.y, q.z);
+    b.check("posé, il protège 48 blocs, et cela survit au rechargement", !before && w1 && !w2 && kept && id(s) == COEUR_AUBE);
+}
+fn items_n(g: &Game) -> u32 { crate::items::count(&g.inv, &|i| i == crate::items::DARD) }
+
 /// Carnet, épave à ranimer, hameau, pousses.
 fn carnet(b: &mut Bot) {
     use crate::carnet as ca;

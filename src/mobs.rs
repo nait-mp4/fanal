@@ -168,7 +168,7 @@ impl Game {
         m.side = -m.side;
         Vec3::ZERO
     }
-    fn sees(&self, a: DVec3, b: DVec3) -> bool {
+    pub fn sees(&self, a: DVec3, b: DVec3) -> bool {
         let d = b - a;
         let n = (d.length() * 2.5).ceil() as i32;
         (1..n).all(|i| {
@@ -643,7 +643,7 @@ impl Game {
             let me = self.pl.aabb();
             let hit = Aabb { a: s.p - DVec3::splat(0.2), b: s.p + DVec3::splat(0.2) }.hits(&me);
             if hit && self.prey() {
-                self.hurt(3.0, Some(s.p - s.v.as_dvec3() * 0.1), "Un souffleur vous a noyé d'encre.");
+                self.hurt(3.0, Some(s.p - s.v.as_dvec3() * 0.1), "Un crachat d'encre vous a noyé.");
                 self.ink_t = (self.ink_t + 1.5).min(4.0);
             }
             if id(b) == TORCHE {
@@ -750,6 +750,26 @@ impl Game {
             }
         }
     }
+    /// Un dard touche une bête : la lumière brûle l'encre.
+    pub fn dart_mob(&mut self, i: usize, v: Vec3) {
+        let mut m = std::mem::replace(&mut self.mobs[i], Mob::new(LAMPYRE, DVec3::ZERO, 0.0));
+        let c = m.p + DVec3::Y * body(m.k).1 * 0.55;
+        let ink = m.k == RODEUR || m.k == SOUFFLEUR;
+        m.hp -= if ink { 9.5 } else if m.k == CARAPIER && m.st != St::Stun { 1.5 } else { 5.0 };
+        m.hurt = 1.0;
+        m.vel += v.normalize_or(Vec3::Z) * 4.0 + Vec3::Y * 2.0;
+        self.mark = 0.25;
+        self.sound(Sfx::Hit, Some(c), 0.8);
+        for _ in 0..14 {
+            let r = Vec3::new(self.rng.f() - 0.5, self.rng.f(), self.rng.f() - 0.5);
+            self.spark(c, r * 4.0, [1.0, 0.8, 0.42], 0.05, 0.6, 6.0, true);
+        }
+        if m.hp <= 0.0 { self.slay(&mut m, true); } else {
+            self.sound(Sfx::Mob(m.k, 1), Some(c), 0.8);
+            if m.k <= ECHASSIER { m.set(St::Flee); m.goal = self.pl.pos; m.a = 5.0; }
+        }
+        self.mobs[i] = m;
+    }
     fn slay(&mut self, m: &mut Mob, loot: bool) {
         m.dead = 0.01;
         m.hp = 0.0;
@@ -814,7 +834,7 @@ impl Game {
         crate::audio::Mood {
             day, wind: (0.14 + ((e.y as f32 - 90.0) / 90.0).clamp(0.0, 0.75) + 0.2 * (self.pl.vel.length() / 18.0).min(1.0)) * open * (0.3 + 0.7 * sky),
             forest: wood * open * (0.35 + 0.65 * sky), water: (wet as f32 / 16.0).min(1.0) * 0.8, cave: deep, ink: d * open * if self.warded(e) { 0.15 } else { 1.0 } * ((lvl as f64 + 12.0 - e.y) / 14.0).clamp(0.0, 1.0) as f32,
-            under: self.pl.eye_water as u8 as f32, engine: self.helm.map_or(0.0, |i| 0.3 + (self.nefs[i].vel.length() / 21.0).min(0.7)), danger: if self.meta.creative { 0.0 } else { ((14.0 - near) / 9.0).clamp(0.0, 1.0) }, bright: sky, rain: self.sky.rain * open, ..Default::default()
+            under: self.pl.eye_water as u8 as f32, engine: self.helm.map_or(0.0, |i| 0.3 + (self.nefs[i].vel.length() / 21.0).min(0.7)), danger: if self.levi.is_some() { 1.0 } else if self.meta.creative { 0.0 } else { ((14.0 - near) / 9.0).clamp(0.0, 1.0) }, bright: sky, rain: self.sky.rain * open, ..Default::default()
         }
     }
     pub fn threat_near(&self, p: DVec3) -> bool {

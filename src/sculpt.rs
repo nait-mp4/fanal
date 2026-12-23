@@ -90,11 +90,12 @@ fn sculpt(lo: [i32; 3], hi: [i32; 3], scale: f32, seed: u32, f: F) -> Part {
 
 /// Tous les modèles, dans l'ordre de `mobs::Kind` (les variantes suivent leur espèce).
 pub fn all() -> Vec<Vec<Part>> {
-    vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare(), gardien()]
+    vec![moutelle(0x7f9c48, 0xb4c86c, 0xf2c4dc), echassier(), lampyre(), argentine(), raie(), rodeur(), souffleur(), carapier(), moutelle(0xb8622e, 0xe0984c, 0xffe9a8), moutelle(0x7a6bb0, 0xb7a6de, 0xeaf6ff), phare(), gardien(), leviathan()]
 }
 
 pub const PHARE: usize = 10;
 pub const GARDIEN: usize = 11;
+pub const LEVIATHAN: usize = 12;
 /// Le joueur vu du dehors : veilleur encapuchonné. Parties : buste, tête, bras, jambe, fanal.
 fn gardien() -> Vec<Part> {
     let coat = |h: f32| mixc(0x2b3a66, 0x3f5488, h);
@@ -126,6 +127,90 @@ fn gardien() -> Vec<Part> {
         if p.y > -3.0 || p.y < -7.0 || p.x.abs() > 1.0 && p.z.abs() > 1.0 { px(0xc99a48) } else { lum(0xffd27a, 255) }
     });
     vec![body, head, arm, leg, lamp]
+}
+/// Léviathan, à trois seizièmes le voxel. Parties : crâne, mâchoire, anneau, anneau-lanterne, anneau brisé, nageoire, queue, dard.
+fn leviathan() -> Vec<Part> {
+    const S: f32 = 3.0;
+    let bone = |p: Vec3, h: f32| px(mixc(0xe2d8c0, 0x9c8f7c, h * 0.6 + n3(67, p.x * 0.3, p.y * 0.3, p.z * 0.2) * 0.5 + 0.2));
+    let skull = sculpt([-14, -5, -20], [14, 20, 12], S, 301, &|p, h| {
+        let q = vec3(p.x.abs(), p.y, p.z);
+        // orbites creuses, prunelles d'ambre
+        let eye = (q - vec3(4.9, 3.2, -6.0)).length();
+        if eye < 1.7 { return lum(0xffa640, 235); }
+        // bois de corail mort
+        for (a, b, r0, r1) in [(vec3(3.5, 6.0, 1.0), vec3(8.0, 13.0, 6.0), 1.5, 1.1), (vec3(8.0, 13.0, 6.0), vec3(9.5, 19.0, 4.0), 1.1, 0.6), (vec3(8.0, 13.0, 6.0), vec3(13.0, 16.0, 9.5), 1.0, 0.6), (vec3(5.8, 9.6, 3.6), vec3(11.0, 9.5, 8.0), 1.0, 0.6)] {
+            if cap(q, a, b, r0, r1) < 0.0 { return px(mixc(0xb8a884, 0xf0e4c4, (p.y - 6.0) / 13.0 + h * 0.2)); }
+        }
+        // crocs
+        for k in 0..4 {
+            let z = -17.0 + 3.6 * k as f32;
+            let x = 2.4 + 0.75 * k as f32;
+            if cap(q, vec3(x, 0.5, z), vec3(x + 0.2, -4.6 + 0.6 * k as f32, z + 0.8), 1.0, 0.5) < 0.0 { return px(mixc(0xf6eeda, 0xcfc3ac, h)); }
+        }
+        let snout = ell(p, vec3(0.0, 1.8, -9.0), vec3(5.6, 3.9, 10.4));
+        let crown = ell(p, vec3(0.0, 2.6, 1.0), vec3(8.0, 6.6, 9.5));
+        let neck = ell(p, vec3(0.0, 0.5, 6.0), vec3(7.2, 6.0, 7.0));
+        if p.y < -0.6 && p.z < 2.0 { return None; }
+        if snout.min(crown) < 0.0 && p.z < 4.0 + (p.x * 0.9).sin() * 1.6 && p.y > -0.6 {
+            if eye < 2.9 { return px(INK); }
+            if q.x > 0.7 && q.x < 2.0 && p.z < -16.0 && p.y > 2.0 { return px(INK); }
+            // larmes d'encre
+            if q.x > 4.2 && q.x < 6.4 && p.y < 2.4 && p.z < -4.6 && p.z > -7.6 && h > 0.2 { return px(INK); }
+            return bone(p, h);
+        }
+        if neck.min(crown) < 0.0 { ink(p, h) } else { None }
+    });
+    // pivot à l'arrière
+    let jaw = sculpt([-8, -5, -22], [8, 4, 3], S, 302, &|p, h| {
+        let q = vec3(p.x.abs(), p.y, p.z);
+        for k in 0..4 {
+            let z = -19.5 + 3.9 * k as f32;
+            let x = 2.0 + 0.85 * k as f32;
+            if cap(q, vec3(x, -0.6, z), vec3(x, 2.9 - 0.3 * k as f32, z), 0.9, 0.5) < 0.0 { return px(mixc(0xf6eeda, 0xcfc3ac, h)); }
+        }
+        let w = 3.0 + (p.z + 21.0) * 0.21;
+        if p.y > 0.2 || p.y < -3.4 || q.x > w || p.z < -21.0 { return None; }
+        if p.y < -2.0 && q.x > w - 1.6 { return None; }
+        if q.x < w - 1.8 && p.y > -0.9 { return Some(Px(mixc(0x7a2f8f, 0xb04ad0, h), 60, false)); }
+        bone(p, h)
+    });
+    let ring = |seed: u32, core: u8| sculpt([-10, -10, -7], [10, 16, 7], S, seed, &move |p, h| {
+        let r = (p.x * p.x + p.y * p.y).sqrt();
+        let a = p.x.atan2(p.y);
+        // épine dorsale en voile déchirée
+        let fin = p.x.abs() < 0.9 && p.y > 4.0 && p.y < 9.0 + 5.0 * (1.0 - (p.z / 7.0).powi(2)) + (p.z * 1.9).sin() * 1.2;
+        if core == 0 {
+            let rr = 6.0 + 0.9 * (1.0 - (p.z / 7.0).powi(2)) + if (p.z as i32).rem_euclid(5) == 0 { 0.7 } else { 0.0 };
+            if r < rr {
+                if p.y < -3.6 { return px(mixc(0x57408a, 0x8a72c0, h * 0.6 + ((p.z as i32).rem_euclid(3) == 0) as u8 as f32 * 0.4)); }
+                return ink(p, h);
+            }
+        } else {
+            // cage de côtes autour de la lumière avalée
+            let bars = ((a * 3.0).cos().abs() > 0.80 || p.z.abs() > 5.4) && r > 6.2 && r < 8.2;
+            if bars { return if p.z.abs() > 5.4 { ink(p, h) } else { bone(p, h) }; }
+            if p.z.abs() > 5.0 && r < 6.6 { return ink(p, h); }
+            let c = p.length();
+            if core == 1 && c < 5.4 { return lum(mixc(0xffc04a, 0xfff2b8, (5.4 - c) * 0.35 + h * 0.3), 255); }
+            if core == 2 && c < 2.4 { return px(mixc(0x3a2d42, 0x5a4a52, h)); }
+        }
+        if fin { return Some(Px(mixc(0x6a4ae0, 0x3a2d8a, (p.y - 5.0) * 0.12 + h * 0.3), 46, false)); }
+        None
+    });
+    let (body, lamp, dead) = (ring(303, 0), ring(304, 1), ring(305, 2));
+    let fin = sculpt([0, -1, -6], [17, 1, 9], S, 306, &|p, h| {
+        let e = 1.0 - p.x / 17.0;
+        let z0 = -5.0 + p.x * 0.35;
+        let rib = (p.z - z0 - p.x * 0.32).abs() < 0.8 || (p.z - z0).abs() < 0.9 || (p.z - z0 - p.x * 0.12 - 5.0).abs() < 0.7 && p.x < 13.0;
+        (p.y < 0.0 && p.z > z0 && p.z < z0 + 9.0 * e.sqrt() + 1.5 + (p.x * 1.3).sin()).then(|| if rib { Px(mixc(0xcfc3ac, 0x9c8f7c, h), 0, false) } else { Px(mixc(0x6a4ae0, 0x2f2368, p.x * 0.05 + h * 0.2), 56, false) })
+    });
+    let tail = sculpt([-10, -4, -6], [10, 6, 26], S, 307, &|p, h| {
+        if cap(p, vec3(0.0, 0.0, -5.0), vec3(0.0, 0.0, 14.0), 5.6, 1.6) < 0.0 { return ink(p, h); }
+        let k = p.z - 8.0;
+        (p.y.abs() < 1.0 && k > 0.0 && p.x.abs() < k * 0.62 && p.x.abs() > (k - 11.0) * 1.5).then(|| Px(mixc(0x6a4ae0, 0x3a2d8a, k * 0.05 + h * 0.3), 60, false))
+    });
+    let dart = sculpt([-1, -1, -6], [1, 1, 6], 0.9, 308, &|p, _| if p.z < -2.0 { lum(0xfff0b0, 255) } else { px(0xb58752) });
+    vec![skull, jaw, body, lamp, dead, fin, tail, dart]
 }
 /// Silhouette lointaine d'un phare, un voxel par bloc.
 fn phare() -> Vec<Part> {

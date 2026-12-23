@@ -100,3 +100,16 @@ git worktree add ..\fanal-v0.6.0 v0.6.0; & ..\fanal-v0.6.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.7.0 v0.7.0; & ..\fanal-v0.7.0\Fanal.exe
 ```
+
+## v0.8.0 — Le Léviathan d'encre
+
+- **Heure** : 15:06 · **écoulé** : 1 h 32
+- **Visible** : trois phares rallumés éveillent le **Léviathan**, un serpent volant de soixante-dix blocs qui a avalé cinq lumières. Il tourne, crache, ajuste sa charge gueule ouverte ; une torche, une lanterne ou un dard sur sa route l'aveugle et le fait descendre à portée de lame. Chaque lumière délivrée le fait plonger puis ressurgir ailleurs. À sa mort, l'aube se lève aussitôt et il laisse un **cœur d'aube** qui protège 48 blocs pour toujours. Nouvelle arme, le **lance-lueur** : ses dards brûlent l'encre et se fichent dans les murs comme des braises, ce qui rend solides à distance les ponts de voile.
+- **Captures en plus** : `captures/v0.8.0-leviathan.png`, `captures/v0.8.0-brume.png`.
+- **Tests** : les sept scénarios précédents sans échec, plus `--test levi` 9/9 (un robot tend un pont de voile à 14 blocs, abat un rôdeur, réveille la bête, l'aveugle avec des torches, la défait, voit l'aube, pose le cœur et recharge).
+- **Défauts connus** : pendant sa charge, le Léviathan peut traverser un relief ; combat mis au point avec un robot, pas encore éprouvé par un joueur ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.8.0 v0.8.0; & ..\fanal-v0.8.0\Fanal.exe
+```

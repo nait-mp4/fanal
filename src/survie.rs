@@ -29,6 +29,8 @@ pub enum Sfx {
     Mob(u8, u8),
     Engine,
     Thunder,
+    Roar,
+    Tir,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Drop {
@@ -67,6 +69,11 @@ impl Game {
     }
     /// Modifie un bloc et réveille l'eau voisine.
     pub fn put(&mut self, p: IVec3, s: State) {
+        if id(s) == COEUR_AUBE {
+            self.meta.aubes.push([p.x, p.y, p.z]);
+        } else if !self.meta.aubes.is_empty() {
+            self.meta.aubes.retain(|q| *q != [p.x, p.y, p.z]);
+        }
         self.world.set(p.x, p.y, p.z, s);
         self.wake(p);
         for d in DIRS {
@@ -478,6 +485,10 @@ impl Game {
     /// Emploi d'un objet tenu qui n'est pas un bloc.
     pub fn use_item(&mut self, target: Option<(IVec3, State)>, edge: bool, dt: f32) -> bool {
         let it = self.held();
+        if it.id == items::LANCE {
+            self.shoot();
+            return true;
+        }
         if let Some((p, s)) = target {
             let up = self.world.get(p.x, p.y + 1, p.z);
             if edge && matches!(items::tool(it.id), Some((Tool::Shovel, _))) && matches!(id(s), HERBE | TERRE) && !blocks::def(up).solid {

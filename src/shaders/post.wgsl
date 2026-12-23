@@ -64,6 +64,7 @@ fn ward(p: vec3f) -> f32 {
   var c = 0.0;
   for (var j = 0; j < 4; j++) {
     let B = g.beacons[j];
+    if (B.w < 0.0) { c = max(c, smoothstep(52.0, 44.0, distance(p.xz, B.xyz.xz))); }
     if (B.w > 0.0) { c = max(c, smoothstep(104.0, 88.0, distance(p.xz, B.xyz.xz)) * min(B.w * 2.0, 1.0)); }
   }
   return c;
