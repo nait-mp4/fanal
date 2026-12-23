@@ -9,7 +9,9 @@ mod gen;
 mod input;
 mod items;
 mod mesh;
+mod audio;
 mod mobs;
+mod sculpt;
 mod models;
 mod noise;
 mod player;
@@ -77,7 +79,7 @@ impl ApplicationHandler for Main {
             let win = Arc::new(el.create_window(attr).map_err(|e| e.to_string())?);
             let surf = self.inst.create_surface(win.clone()).map_err(|e| e.to_string())?;
             let mut r = Renderer::new(&self.inst, Some(&surf))?;
-            let app = App::new(&mut r);
+            let app = App::new(&mut r, true);
             let s = win.inner_size();
             Ok(Win { win, surf, r, app, size: (s.width, s.height), dirty: true })
         };

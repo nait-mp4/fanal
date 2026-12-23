@@ -73,17 +73,20 @@ pub struct App {
     pub t: f32,
     pub apply: bool,
     pub bag: crate::inv::BagUi,
+    pub audio: crate::audio::Audio,
+    mood: crate::audio::Mood,
+    mood_t: f32,
 }
 
 impl App {
-    pub fn new(r: &mut Renderer) -> App {
+    pub fn new(r: &mut Renderer, sound: bool) -> App {
         let mut atlas = Atlas::new();
         build_items(r, &mut atlas);
         r.set_ui_atlas(ATLAS, &atlas.px);
         let set = Settings::load();
         let mut a = App {
             set, screen: Screen::Title, back: Screen::Title, game: None, atlas: std::rc::Rc::new(atlas), quit: false, want_grab: false, hud: true, debug: false, shot: false, worlds: list_worlds(), scroll: 0,
-            confirm_del: None, name: String::new(), seed: String::new(), creative: false, field: 0, fps: 0.0, t: 0.0, apply: true, bag: Default::default(),
+            confirm_del: None, name: String::new(), seed: String::new(), creative: false, field: 0, fps: 0.0, t: 0.0, apply: true, bag: Default::default(), audio: crate::audio::Audio::new(sound), mood: Default::default(), mood_t: 0.0,
         };
         a.panorama();
         a
@@ -113,8 +116,36 @@ impl App {
         self.want_grab = false;
     }
     /// Une image complète : logique puis description du rendu.
+    /// Transmet les bruitages en attente et le décor sonore.
+    fn sounds(&mut self, dt: f32) {
+        let menu = matches!(self.screen, Screen::Title | Screen::Worlds | Screen::Create) || (self.screen == Screen::Settings && self.back == Screen::Title);
+        if let Some(g) = &mut self.game {
+            let (s, c) = g.pl.yaw.sin_cos();
+            let e = g.pl.eye(1.0);
+            for (f, at, v) in std::mem::take(&mut g.sfx) {
+                if menu {
+                    continue;
+                }
+                let rel = at.map(|p| { let d = (p - e).as_vec3(); glam::Vec3::new(d.x * c - d.z * s, d.y, d.x * s + d.z * c) });
+                self.audio.play(f, rel, v, 0.5 * self.mood.cave);
+            }
+        }
+        self.mood_t -= dt;
+        if self.mood_t < 0.0 {
+            self.mood_t = 0.1;
+            let mut m = self.game.as_ref().map_or(Default::default(), |g| g.mood());
+            if menu {
+                m = crate::audio::Mood { day: 0.7, wind: 0.10, menu: 1.0, ..Default::default() };
+            }
+            m.volume = self.set.volume * if self.screen == Screen::Pause { 0.6 } else { 1.0 };
+            m.music = self.set.music;
+            self.mood = m;
+            self.audio.mood(m);
+        }
+    }
     pub fn tick(&mut self, r: &mut Renderer, inp: &Input, dt: f32, w: u32, h: u32) -> Frame {
         self.t += dt;
+        self.sounds(dt);
         r.scale = self.set.scale;
         r.shadows = self.set.shadows;
         let playing = self.screen == Screen::Play;
@@ -650,6 +681,8 @@ fn build_items(r: &mut Renderer, a: &mut Atlas) {
         let hs: Vec<_> = (0..n).map(|k| { let jobs = &jobs; sc.spawn(move || jobs.iter().skip(k).step_by(n).map(|j| (j.0, models::icon(&j.1, ICON as usize, j.2, j.3, j.4))).collect()) }).collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
+    let rigs = crate::sculpt::all();
+    r.rigs = rigs.into_iter().map(|k| k.into_iter().map(|p| r.add_model(p)).collect()).collect();
     let mut all: Vec<_> = icons.into_iter().flatten().collect();
     all.sort_by_key(|i| i.0);
     for (i, px) in all {

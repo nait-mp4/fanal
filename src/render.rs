@@ -229,6 +229,7 @@ pub struct Renderer {
     pub model_list: Vec<Model>,
     /// modèle de chaque objet (clé : identifiant | forme << 16)
     pub item_models: FxHashMap<u32, usize>,
+    pub rigs: Vec<Vec<usize>>,
     inst: wgpu::Buffer,
     part_buf: wgpu::Buffer,
     ident: wgpu::Buffer,
@@ -516,7 +517,7 @@ impl Renderer {
         let mut r = Renderer {
             adapter_name: format!("{} ({:?})", info.name, info.backend),
             dev, queue, globals, bg0, bg1, bg_shadow, casc_bg, casc_buf, shadow_views, tint_tex, orgs, quads, detail, models, index, far_index,
-            far_n: fidx.len() as u32, secs: Default::default(), slots: (0..MAX_SEC as u32).rev().collect(), far: Default::default(), model_list: vec![], item_models: Default::default(),
+            far_n: fidx.len() as u32, secs: Default::default(), slots: (0..MAX_SEC as u32).rev().collect(), far: Default::default(), model_list: vec![], item_models: Default::default(), rigs: vec![],
             inst: inst_b, part_buf, ident, ui_buf, ui_u, ui_bg: None, ui_bgl, bgl_post, bgl_scene, bgl_ms, p, t: None,
             scale: 1.0, shadows: true, stats: [0; 3], format,
         };

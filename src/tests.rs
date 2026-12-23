@@ -18,6 +18,7 @@ pub fn run(b: &mut Bot, name: &str) {
     match name {
         "base" => base(b),
         "survie" => survie(b),
+        "betes" => betes(b),
         _ => {
             println!("scénario inconnu");
             b.fail = 1;
@@ -292,6 +293,114 @@ fn survie(b: &mut Bot) {
     b.hold(&[], 4.0);
     let w = b.g().world.get(q.x + 3, q.y, q.z);
     b.check("sans source, elle se retire", w == 0);
+}
+/// Créatures : apparition, fuite, chasse, lumière, combat, apprivoisement, tenue en temps.
+fn betes(b: &mut Bot) {
+    use crate::items as it;
+    use crate::mobs::{self, *};
+    let g = Game::create("Essai bêtes", "fanal", false, 5);
+    b.a.play(g);
+    b.load();
+    b.hold(&[], 1.0);
+    let n = b.g().count(|k| k <= ECHASSIER);
+    b.check(&format!("la région est peuplée au départ ({n} bêtes)"), n >= 4);
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    let p = arena(b, 14);
+    let at = |x: i32, z: i32| (p + IVec3::new(x, 0, z)).as_dvec3() + DVec3::new(0.5, 0.02, 0.5);
+    b.g().time = env_time(1, 11.0);
+    // apprivoiser
+    b.g().spawn(MOUTELLE, at(0, -2));
+    b.g().inv[0] = Stack::new(it::BAIES, 5);
+    b.press(K::Digit1);
+    b.hold(&[], 0.3);
+    let q = b.g().mobs[0].p + DVec3::Y * 0.6;
+    b.look_at(q);
+    b.mouse(false, 0.03);
+    let (t, n) = (b.g().mobs[0].tame, b.g().inv[0].n);
+    b.check(&format!("offrir des baies apprivoise la moutelle (reste {n})"), t && n == 4);
+    b.g().mobs.clear();
+    // combat contre une moutelle sauvage : fuite, mort, butin
+    b.g().spawn(MOUTELLE, at(0, -2)).size = 1.0;
+    b.g().inv[0] = Stack::new(it::tool_id(1, 3), 1);
+    b.hold(&[], 0.6);
+    let q = b.g().mobs[0].p + DVec3::Y * 0.6;
+    b.look_at(q);
+    b.mouse(true, 0.03);
+    let (hp, st) = (b.g().mobs[0].hp, b.g().mobs[0].st);
+    b.check(&format!("un coup d'épée en pierre la blesse et elle fuit (santé {hp:.1})"), hp < 4.0 && st == St::Flee);
+    b.hold(&[], 1.5);
+    let d = (b.g().mobs[0].p - b.g().pl.pos).length();
+    b.check(&format!("elle s'est éloignée à {d:.1} blocs"), d > 5.0);
+    b.g().mobs[0].hp = 0.1;
+    b.g().mobs[0].st = St::Idle;
+    b.g().mobs[0].p = at(0, -2);
+    b.hold(&[], 0.6);
+    let q = b.g().mobs[0].p + DVec3::Y * 0.6;
+    b.look_at(q);
+    b.g().mobs[0].vel = glam::Vec3::ZERO;
+    b.mouse(true, 0.03);
+    b.hold(&[], 1.0);
+    let (alive, dr) = (b.g().mobs.len(), b.g().drops.len() + it::count(&b.g().inv, &|i| i == it::VIANDE) as usize);
+    b.check(&format!("elle laisse un butin ({dr})"), alive == 0 && dr >= 1);
+    // rôdeur : chasse dans le noir
+    b.g().time = env_time(1, 23.0);
+    b.g().hp = 20.0;
+    b.g().pl.pos = at(0, 0);
+    b.g().pl.prev = at(0, 0);
+    let t = p + IVec3::new(0, 1, 0);
+    b.g().spawn(RODEUR, at(0, -11));
+    let mut hit = 99.0;
+    for i in 0..60 {
+        b.g().ink_t = 0.0;
+        b.hold(&[], 0.1);
+        if b.g().hp < 17.0 { hit = i as f32 * 0.1; break; }
+    }
+    b.check(&format!("dans le noir, le rôdeur attaque après {hit:.1} s"), hit < 6.0);
+    // rôdeur : la lumière le tient à distance puis le consume
+    b.g().mobs.clear();
+    b.g().hp = 20.0;
+    for (x, z) in [(2, 0), (-2, 0), (0, 2), (0, -2)] { b.g().world.set(t.x + x, p.y, t.z + z, TORCHE as u16); }
+    b.hold(&[], 0.3);
+    b.g().pl.pos = at(0, 0);
+    b.g().spawn(RODEUR, at(0, -11));
+    b.hold(&[], 5.0);
+    let me = b.g().pl.pos;
+    let (hp, d) = (b.g().hp, b.g().mobs.first().map_or(99.0, |m| (m.p - me).length()));
+    b.check(&format!("quatre torches le tiennent à {d:.1} blocs (santé {hp})"), hp >= 19.0 && d > 3.5);
+    // souffleur : éteint les torches
+    b.g().mobs.clear();
+    b.g().spawn(SOUFFLEUR, at(5, 5) + DVec3::Y * 2.0);
+    b.hold(&[], 9.0);
+    let left = [(2, 0), (-2, 0), (0, 2), (0, -2)].iter().filter(|(x, z)| id(b.g().world.get(t.x + x, p.y, t.z + z)) == TORCHE).count();
+    b.check(&format!("le souffleur éteint des torches (reste {left}/4)"), left < 4);
+    // carapier : se sonne contre un mur
+    b.g().mobs.clear();
+    b.g().hp = 20.0;
+    b.g().pl.pos = at(0, 0);
+    b.g().pl.prev = at(0, 0);
+    for x in -14..=14 { for y in 0..3 { b.g().world.set(p.x + x, p.y + y, p.z + 4, ROCHE as u16); } }
+    b.g().spawn(CARAPIER, at(0, -7)).yaw = std::f32::consts::PI;
+    let mut seen = [false; 3];
+    for i in 0..70 {
+        if i == 24 { b.g().pl.pos = at(6, 0); b.g().pl.prev = at(6, 0); }
+        b.hold(&[], 0.1);
+        for m in &b.g().mobs { seen[0] |= m.st == St::Wind; seen[1] |= m.st == St::Charge; seen[2] |= m.st == St::Stun; }
+    }
+    b.check(&format!("carapier : arme, charge, se sonne {seen:?}"), seen[0] && seen[1]);
+    // jour : les bêtes d'encre fondent
+    b.g().mobs.clear();
+    b.g().time = env_time(2, 9.0);
+    b.g().spawn(RODEUR, at(8, -8));
+    b.hold(&[], 5.0);
+    let n = b.g().count(mobs::hostile);
+    b.check("au jour, le rôdeur fond", n == 0);
+    // nuit normale : apparition de créatures hostiles
+    b.g().time = env_time(1, 22.5);
+    b.g().no_spawn = false;
+    b.hold(&[], 25.0);
+    let n = b.g().count(mobs::hostile);
+    b.check(&format!("la nuit, elles sortent de l'encre ({n})"), (1..=9).contains(&n));
 }
 fn env_time(day: u32, h: f64) -> f64 {
     (day as f64 - 1.0 + h / 24.0) * crate::env::DAY

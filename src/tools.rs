@@ -60,10 +60,40 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
     println!("carte : {}", r.adapter_name);
-    let mut a = App::new(&mut r);
+    let mut a = App::new(&mut r, false);
     if let Some(p) = o.get("--icones") {
         let _ = save_png(Path::new(p), crate::ui::ATLAS, crate::ui::ATLAS, &a.atlas.px);
         return 0;
+    }
+    if let Some(p) = o.get("--sons") {
+        use crate::audio::*;
+        use crate::survie::Sfx;
+        let day = Mood { day: 1.0, wind: 0.25, forest: 0.8, water: 0.2, volume: 0.8, music: 0.6, ..Default::default() };
+        let night = Mood { day: 0.0, wind: 0.2, forest: 0.8, ink: 1.0, volume: 0.8, music: 0.6, ..Default::default() };
+        let cave = Mood { cave: 1.0, volume: 0.8, music: 0.6, ..Default::default() };
+        let mut n = 0;
+        for (name, m) in [("jour", day), ("nuit", night), ("grotte", cave)] {
+            let r = render(&format!("{p}/{name}.wav"), 24.0, &|_| m, &[]).unwrap();
+            println!("{name} : crête {:.2}, moyenne {:.3}", r.0, r.1);
+            n += (r.0 < 0.05 || r.0 > 0.99) as i32;
+        }
+        let mute = Mood { volume: 0.8, ..Default::default() };
+        let mut cues: Vec<(f32, Sfx)> = vec![];
+        for (i, s) in [Snd::Stone, Snd::Dirt, Snd::Grass, Snd::Sand, Snd::Wood, Snd::Leaf, Snd::Glass, Snd::Snow, Snd::Wool, Snd::Water, Snd::Magic].into_iter().enumerate() {
+            let t = i as f32 * 1.6;
+            cues.extend([(t, Sfx::Step(s)), (t + 0.35, Sfx::Dig(s)), (t + 0.6, Sfx::Break(s)), (t + 1.1, Sfx::Place(s))]);
+        }
+        let r = render(&format!("{p}/matieres.wav"), 18.0, &|_| mute, &cues).unwrap();
+        println!("matières : crête {:.2}, moyenne {:.3}", r.0, r.1);
+        let mut cues = vec![];
+        for (i, k) in [0u8, 1, 5, 6, 7].into_iter().enumerate() {
+            for w in 0..5 {
+                if k > 1 || w < 4 && (k == 1 || w < 3) { cues.push((i as f32 * 7.0 + w as f32 * 1.4, Sfx::Mob(k, w))); }
+            }
+        }
+        let r = render(&format!("{p}/betes.wav"), 36.0, &|_| mute, &cues).unwrap();
+        println!("bêtes : crête {:.2}, moyenne {:.3}", r.0, r.1);
+        return n;
     }
     if let Some(p) = o.get("--carte") {
         // carte vue du ciel : 1 pixel = 4 blocs
@@ -154,6 +184,23 @@ pub fn run(args: &[String]) -> i32 {
                 g.inv[0].d = 40;
                 g.equipped = [Stack::new(it::MANTEAU_F + 1, 1), Stack::new(it::FANAL, 1)];
                 (g.hp, g.food) = (13.0, 15.0);
+            }
+            if o.has("--plateau") {
+                let c = g.pl.pos.floor().as_ivec3();
+                for z in -16..=16 {
+                    for x in -16..=16 {
+                        for y in -1..12 {
+                            g.world.set(c.x + x, c.y + y, c.z + z, if y < 0 { HERBE as u16 } else { 0 });
+                        }
+                    }
+                }
+            }
+            if let Some(k) = o.nums("--betes") {
+                g.no_spawn = true;
+                g.mobs.clear();
+                let k: Vec<u8> = k.iter().map(|v| *v as u8).collect();
+                crate::mobs::parade(g, &k, o.nums("--allure").map_or(0.0, |a| a[0] as f32));
+                if !o.has("--vivant") { g.mob_acc = -1e9; }
             }
             let p = IVec3::new(0, 0, 0);
             match o.get("--ecran") {

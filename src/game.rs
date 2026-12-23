@@ -42,13 +42,24 @@ pub struct Meta {
     pub dusk_day: u32,
     pub deaths: u32,
     pub lit: bool,
+    pub mobs: Vec<Beast>,
+}
+/// Bête paisible conservée avec le monde.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Beast {
+    pub k: u8,
+    pub var: u8,
+    pub p: [f64; 3],
+    pub hp: f32,
+    pub tame: bool,
+    pub seed: f32,
 }
 impl Default for Meta {
     fn default() -> Self {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true,
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![],
         }
     }
 }
@@ -84,7 +95,7 @@ pub struct Game {
     last_item: u16,
     pub aim: Option<Hit>,
     pub lamps: FxHashMap<(i32, i32, usize), Vec<[i32; 3]>>,
-    near_lamps: Vec<Vec4>,
+    pub near_lamps: Vec<Vec4>,
     lamp_t: f32,
     pub expo: f32,
     pub autosave: f32,
@@ -120,6 +131,14 @@ pub struct Game {
     tick_t: f32,
     dig_t: f32,
     flow_t: f32,
+    pub mobs: Vec<crate::mobs::Mob>,
+    pub shots: Vec<crate::mobs::Shot>,
+    pub mob_acc: f32,
+    pub spawn_t: f32,
+    pub no_spawn: bool,
+    pub seeded: bool,
+    pub hit_t: f32,
+    pub quake: f32,
 }
 
 pub fn slug(n: &str) -> String {
@@ -181,7 +200,9 @@ impl Game {
             expo: 1.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
-            open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0, meta,
+            open: None, sleeping: None, eating: 0.0, decay: vec![], death: "", deaths: meta.deaths, dusk_day: meta.dusk_day, tick_t: 0.0, dig_t: 0.0, flow_t: 0.0,
+            mobs: meta.mobs.iter().map(|s| { let mut m = crate::mobs::Mob::new(s.k, DVec3::from(s.p), s.seed); m.var = s.var; m.hp = s.hp; m.tame = s.tame; m }).collect(),
+            shots: vec![], mob_acc: 0.0, spawn_t: 0.0, no_spawn: false, seeded: !meta.mobs.is_empty(), hit_t: 9.0, quake: 0.0, meta,
         }
     }
     pub fn save(&mut self) {
@@ -201,6 +222,7 @@ impl Game {
         self.meta.furnaces = self.furnaces.iter().map(|(k, v)| (*k, v.clone())).collect();
         self.meta.dusk_day = self.dusk_day;
         self.meta.deaths = self.deaths;
+        self.meta.mobs = self.mobs.iter().filter(|m| m.k <= crate::mobs::ECHASSIER && m.dead == 0.0).map(|m| Beast { k: m.k, var: m.var, p: m.p.into(), hp: m.hp, tame: m.tame, seed: m.seed }).collect();
         if self.hp <= 0.0 {
             // mort au moment de quitter : on reprendra au point de retour
             self.meta.pos = self.meta.spawn;
@@ -304,6 +326,9 @@ impl Game {
         self.sleep_step(dt);
         self.drops_step(dt);
         self.furnaces_step(dt);
+        self.mobs_step(dt);
+        self.hit_t += dt;
+        self.quake = (self.quake - dt * 1.6).max(0.0);
         self.flow_t += dt;
         if self.flow_t > 0.2 {
             self.flow_t = 0.0;
@@ -369,6 +394,20 @@ impl Game {
                 }
             }
         }
+        // bêtes d'abord
+        if inp.lmb_p || inp.rmb_p {
+            if let Some(i) = self.mob_aim(3.6) {
+                if inp.lmb_p {
+                    self.strike(i);
+                    self.cool = 0.25;
+                    self.breaking = None;
+                    return;
+                } else if self.pet(i) {
+                    self.cool = 0.4;
+                    return;
+                }
+            }
+        }
         // casser
         let target = self.aim.as_ref().map(|h| (h.pos, h.s, h.at, h.n));
         if inp.lmb && self.cool <= 0.0 {
@@ -402,6 +441,7 @@ impl Game {
                 if inp.lmb_p {
                     self.sound(Sfx::Swing, None, 0.35);
                     self.swing = 1.0;
+                    self.hit_t = self.hit_t.min(0.2);
                 }
             }
         } else if !inp.lmb {
@@ -651,7 +691,7 @@ impl Game {
         let (s, c) = self.pl.yaw.sin_cos();
         let side = (b * 1.0).sin() * 0.035 * a;
         pos += DVec3::new((c * side) as f64, (-(b * 1.0).cos().abs() * 0.05 * a) as f64, (-s * side) as f64);
-        Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: self.kick + self.pl.tilt + (b).sin() * 0.0022 * a, fov: (fov + 7.0 * self.fov_kick).to_radians() }
+        Camera { pos, yaw: self.pl.yaw, pitch: self.pl.pitch, roll: self.kick + (self.clock * 47.0).sin() * 0.03 * self.quake + self.pl.tilt + (b).sin() * 0.0022 * a, fov: (fov + 7.0 * self.fov_kick).to_radians() }
     }
 
     pub fn frame(&mut self, r: &mut Renderer, fov: f32, show_hand: bool) -> Frame {
@@ -693,6 +733,7 @@ impl Game {
         self.part_geo(cp, &mut parts);
         let mut ents = vec![];
         self.drop_geo(r, cp, &mut ents);
+        self.mob_geo(&r.rigs, cp, &mut ents);
         let mut view_ents = vec![];
         if show_hand {
             self.hand(r, &cam, &mut view_ents);

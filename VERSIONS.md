@@ -35,3 +35,15 @@ git worktree add ..\fanal-v0.1.0 v0.1.0; & ..\fanal-v0.1.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.2.0 v0.2.0; & ..\fanal-v0.2.0\Fanal.exe
 ```
+
+## v0.3.0 — Créatures, combat et sons
+
+- **Heure** : 14:27 · **écoulé** : 0 h 53
+- **Visible** : huit créatures sculptées en voxels fins et animées membre par membre. Paisibles : la moutelle broute, fuit en troupeau et vous suit contre des baies ; l'échassier dort sur une patte et s'enfuit en planant ; lampyres, bancs d'argentines, raies géantes dans le ciel. Hostiles : le **rôdeur d'encre** tourne à la lisière de votre lumière puis s'y jette ; le **souffleur** éteint torches, lanternes et fanal porté ; le **carapier** charge dans les grottes et se sonne contre les murs. Combat au rythme des coups, coups critiques, recul, butin. Bruitages, ambiances et musique entièrement synthétisés.
+- **Tests** : `--test base` 14/14, `--test survie` 19/19, `--test betes` 11/11 ; fenêtre réelle 1600x900 à 165 i/s avec le son ; extraits sonores contrôlés par niveaux et spectrogrammes (pas d'écoute humaine).
+- **Défauts connus** : pas de ruines, pierres de veille encore sans décor à explorer ; herbes hautes trop pâles de près ; horizon laiteux en fin de journée.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.3.0 v0.3.0; & ..\fanal-v0.3.0\Fanal.exe
+```
