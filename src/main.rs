@@ -230,7 +230,7 @@ impl ApplicationHandler for Main {
                 if w.app.shot {
                     w.app.shot = false;
                     let (a, b, d) = w.r.capture();
-                    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
                     let p = save::root().join(format!("photos/fanal_{n}.png"));
                     let ok = save_png(&p, a, b, &d).is_ok();
                     if let Some(g) = &mut w.app.game {

@@ -159,7 +159,7 @@ pub fn run(args: &[String]) -> i32 {
         a.set.radius = v[0] as i32;
     }
     if let Some(p) = o.get("--menu") {
-        a.screen = match o.get("--ecran") { Some("creer") => Screen::Create, Some("reglages") => Screen::Settings, _ => Screen::Title };
+        a.screen = match o.get("--ecran") { Some("creer") => Screen::Create, Some("reglages") => Screen::Settings, Some("commandes") => Screen::Keys, _ => Screen::Title };
         let mut a = a;
         settle(&mut r, &mut a, w, h, 30.0);
         let (x, y, d) = r.capture();
@@ -233,6 +233,10 @@ pub fn run(args: &[String]) -> i32 {
                         }
                     }
                 }
+            }
+            if let Some(v) = o.nums("--photo") {
+                // œil libre : décalage, cap, site, focale en degrés
+                g.oeil = Some((g.pl.pos + DVec3::new(v[0], v[1], v[2]), (v[3] as f32).to_radians(), (v[4] as f32).to_radians()));
             }
             // barque à flot sous le joueur
             if o.has("--barque") {

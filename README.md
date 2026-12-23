@@ -62,6 +62,10 @@ Les hameaux sont vides et leurs lampadaires éteints (clic droit pour rallumer u
 - **Barque** (établi : 10 planches, 4 bâtons, 1 torche) : clic droit sur l'eau pour la poser, clic droit dessus pour embarquer. Avancer et reculer pour ramer, côtés pour virer, Ctrl pour forcer l'allure, Maj pour descendre, clic gauche pour la reprendre. Sa lampe de proue remplace le fanal.
 - **Temples noyés** : une rotonde engloutie tous les 260 blocs environ en pleine mer, avec un coffre et des **évents** autour desquels on respire. L'évent se fabrique aussi : de quoi vivre sous l'eau.
 
+## Mode photo
+
+**P** détache l'œil du corps : le monde se fige, la caméra vole librement (jusqu'à 90 blocs), la molette règle la focale, les flèches gauche et droite l'heure du jour, **V** laisse vivre le monde, **F1** cache l'aide, un clic enregistre dans `mondes/photos`. **P** ou Échap rend la main, l'heure revient à sa place.
+
 ## Compiler et vérifier
 
 ```powershell
@@ -74,6 +78,6 @@ Des robots jouent les scénarios de test avec les vraies touches, dans un dossie
 $env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
 ```
 
-Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer singe1`.
+Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo singe1`.
 
 L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).

@@ -181,3 +181,17 @@ git worktree add ..\fanal-v0.12.0 v0.12.0; & ..\fanal-v0.12.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.13.0 v0.13.0; & ..\fanal-v0.13.0\Fanal.exe
 ```
+
+## v0.14.0 — L'œil libre
+
+- **Heure** : 16:03 · **écoulé** : 2 h 29
+- **Visible** : **mode photo** (P) : monde figé, caméra libre, focale, heure du jour, repères des tiers. L'objet tenu apparaît dans la main du personnage en vue extérieure. Page des **commandes** complète, depuis les réglages et la pause. Un nom est proposé pour chaque nouveau monde.
+- **Captures en plus** : `captures/v0.14.0-personnage.png`, `captures/v0.14.0-commandes.png`.
+- **Tests** : `--test photo` 8/8, les quatorze scénarios précédents sans échec, trois singes de plus sur les nouveautés de la mer (133 000 pas de jeu, sans plantage).
+- **Corrigé** : le texte d'aide débordait du panneau des réglages ; deux images prises dans la même seconde s'écrasaient.
+- **Défauts connus** : touches non réassignables ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.14.0 v0.14.0; & ..\fanal-v0.14.0\Fanal.exe
+```

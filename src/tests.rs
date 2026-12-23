@@ -30,6 +30,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "rayon" => rayon(b),
         "hameau" => hameau(b),
         "mer" => mer(b),
+        "photo" => photo(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
         _ => {
             println!("scénario inconnu");
@@ -825,6 +826,48 @@ fn levi(b: &mut Bot) {
     b.check("posé, il protège 48 blocs, et cela survit au rechargement", !before && w1 && !w2 && kept && id(s) == COEUR_AUBE);
 }
 /// Lentilles et veilleuses : la lumière canalisée.
+fn photo(b: &mut Bot) {
+    let mut g = Game::create("Essai photo", "fanal", false, 6);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.hold(&[], 0.5);
+    let (p0, t0, x0) = { let g = b.g(); (g.pl.pos, g.time, g.expo) };
+    b.press(K::KeyP);
+    let on = b.a.photo.is_some();
+    b.check("P ouvre le mode photo", on);
+    if !on { return; }
+    let (e0, h0) = { let p = b.a.photo.as_ref().unwrap(); (p.pos, b.a.game.as_ref().unwrap().time) };
+    b.hold(&[K::KeyW, K::Space], 2.0);
+    let e1 = b.a.photo.as_ref().unwrap().pos;
+    let same = b.g().pl.pos == p0 && b.g().time == h0;
+    b.check(&format!("l'œil avance de {:.1} blocs, le corps et l'heure ne bougent pas", (e1 - e0).length()), (e1 - e0).length() > 5.0 && same);
+    b.hold(&[K::ArrowRight, K::ControlLeft], 2.0);
+    let h = (b.g().time - h0) / crate::env::DAY * 24.0;
+    b.check(&format!("la flèche avance l'heure de {h:.1} h"), h > 5.0);
+    b.hold(&[K::KeyW, K::ControlLeft], 9.0);
+    let l = (b.a.photo.as_ref().unwrap().pos - p0).length();
+    b.check(&format!("l'œil reste à portée ({l:.0} blocs)"), l <= 90.5);
+    b.look_at(p0);
+    let q = b.g().pl.pos;
+    b.a.photo.as_mut().unwrap().pos = q + DVec3::Y * 4.0;
+    b.a.photo.as_mut().unwrap().pitch = -1.5;
+    b.hold(&[K::KeyW, K::ControlLeft], 3.0);
+    let e = b.a.photo.as_ref().unwrap().pos;
+    let k = e.floor().as_ivec3();
+    let s = b.g().world.get(k.x, k.y, k.z);
+    b.check(&format!("l'œil s'arrête au sol ({:.2} blocs au-dessus des pieds)", e.y - q.y), !def(s).solid && e.y > q.y - 2.5);
+    let shot = { b.mouse(true, 0.02); std::mem::take(&mut b.a.shot) };
+    b.check("le clic déclenche", shot);
+    b.press(K::KeyP);
+    let g = b.a.game.as_ref().unwrap();
+    let ok = b.a.photo.is_none() && g.oeil.is_none() && (g.time - t0).abs() < 3.0 && (g.expo - x0).abs() < 0.3 && (g.pl.pos - p0).length() < 0.2;
+    b.check("P rend la main : heure, place et regard retrouvés", ok);
+    b.press(K::KeyP);
+    b.press(K::Escape);
+    let ok = b.a.photo.is_none() && b.a.screen == crate::app::Screen::Play;
+    b.check("Échap referme sans ouvrir la pause", ok);
+}
 fn mer(b: &mut Bot) {
     use crate::gen::SEA;
     let g = Game::create("Essai mer", "fanal", false, 6);
@@ -1558,7 +1601,7 @@ fn partie(b: &mut Bot) {
     let (pos, time) = (b.g().pl.pos, b.g().time);
     let inv: Vec<(u16, u16)> = b.g().inv.iter().map(|s| (s.id, s.n)).collect();
     b.press(K::Escape);
-    b.click_ui(320.0, 180.0 - 60.0 + 88.0);
+    b.click_ui(320.0, 180.0 - 72.0 + 112.0);
     b.hold(&[], 0.2);
     let title = b.a.screen == Screen::Title;
     b.check("Échap puis « Sauvegarder et quitter » ramène au titre", title);

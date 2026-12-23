@@ -182,8 +182,8 @@ impl Game {
         self.nefs.push(n);
     }
     /// Le joueur, visible quand la caméra recule.
-    pub fn gardien_geo(&self, rigs: &[Vec<usize>], cam: DVec3, out: &mut Vec<(usize, EInst)>) {
-        if !self.outside { return; }
+    pub fn gardien_geo(&self, rigs: &[Vec<usize>], cam: DVec3, out: &mut Vec<(usize, EInst)>) -> Option<Mat4> {
+        if !self.outside && self.oeil.is_none() { return None; }
         let p = self.pl.prev.lerp(self.pl.pos, self.alpha as f64) + DVec3::Y * self.pl.smooth_y as f64;
         let t = |x: f32, y: f32, z: f32| Mat4::from_translation(Vec3::new(x, y, z) / 16.0);
         let rx = Mat4::from_rotation_x;
@@ -200,7 +200,8 @@ impl Game {
         let sw = w.sin() * 0.7 * a;
         let helm = self.helm.is_some();
         let hit = if self.swing > 0.0 { ((1.0 - self.swing) * std::f32::consts::PI).sin() * 1.6 } else { 0.0 };
-        put(2, b * t(5.4, 22.5, 0.0) * rx(if helm { 1.1 } else { sw + hit + if self.held().empty() { 0.0 } else { 0.35 } }));
+        let bras = b * t(5.4, 22.5, 0.0) * rx(if helm { 1.1 } else { sw + hit + if self.held().empty() { 0.0 } else { 0.35 } });
+        put(2, bras);
         let l = b * t(-5.4, 22.5, 0.0) * rx(if helm { 1.1 } else if self.lit && !self.equipped[1].empty() { 0.95 + 0.04 * (c * 2.0).sin() } else { -sw });
         put(2, l);
         if self.lit && !self.equipped[1].empty() { put(4, l * t(0.0, -9.5, -0.5) * rx(-0.95 + 0.08 * (c * 3.1).sin() + 0.2 * sw)); }
@@ -208,11 +209,12 @@ impl Game {
             // assis, les mains aux rames
             put(3, b * t(2.1, 10.0, 0.0) * rx(1.45));
             put(3, b * t(-2.1, 10.0, 0.0) * rx(1.45));
-            return;
+            return None;
         }
         let ls = w.sin() * 0.75 * a;
         put(3, root * t(2.1, hip, 0.0) * rx(ls));
         put(3, root * t(-2.1, hip, 0.0) * rx(-ls));
+        (!self.held().empty()).then(|| bras * t(0.0, -10.0, 0.0))
     }
     /// Soulève la construction attachée au cœur `p`.
     pub fn activate_heart(&mut self, p: IVec3) -> bool {

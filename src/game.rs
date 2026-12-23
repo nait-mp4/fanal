@@ -114,6 +114,8 @@ pub struct Game {
     pub breaking: Option<(IVec3, f32)>,
     pub truelle: crate::truelle::Truelle,
     pub optique: crate::optique::Optique,
+    /// œil du mode photo : position, cap, site
+    pub oeil: Option<(DVec3, f32, f32)>,
     pub barques: Vec<crate::barque::Barque>,
     pub bord: Option<usize>,
     pub bulle_t: f32,
@@ -251,7 +253,7 @@ impl Game {
         pl.can_fly = meta.creative;
         Game {
             time: meta.time, inv: meta.inv.clone(), sel: meta.sel.min(8), rng: Rng::new(meta.seed as u64 ^ 0x5EED), dir, world, pl, clock: 0.0, shape: 0, acc: 0.0, alpha: 0.0,
-            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), barques: meta.barques.iter().map(|b| crate::barque::Barque::new(DVec3::from(b.0), b.1)).collect(), bord: None, bulle_t: 0.0, ham_t: 0.0, ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
+            parts: vec![], breaking: None, truelle: Default::default(), optique: Default::default(), barques: meta.barques.iter().map(|b| crate::barque::Barque::new(DVec3::from(b.0), b.1)).collect(), oeil: None, bord: None, bulle_t: 0.0, ham_t: 0.0, ham_n: ([0; 3], 9), mot: 0, cool: 0.0, swing: 0.0, equip: 0.0, last_item: 0, aim: None, lamps: Default::default(), near_lamps: vec![], lamp_t: 0.0,
             expo: 1.0, open_s: 1.0, burn_t: 0.0, autosave: 0.0, toast: vec![], fov_kick: 0.0, ready: false, freeze_time: false, shape_t: 0.0,
             sfx: vec![], flow: Default::default(), drops: meta.drops.clone(), picked: vec![], chests: meta.chests.iter().cloned().collect(), furnaces: meta.furnaces.iter().cloned().collect(),
             hp: if meta.hp <= 0.0 { 20.0 } else { meta.hp }, food: meta.food, food_use: 0.0, regen: 0.0, air: 12.0, ink_t: 0.0, inv_t: 0.0, flash: 0.0, kick: 0.0, equipped: meta.equipped, lit: meta.lit,
@@ -461,15 +463,21 @@ impl Game {
             self.near_lamps = v.iter().take(16).map(|(_, l)| Vec4::new(l[0] as f32, l[1] as f32, l[2] as f32, 11.0)).collect();
         }
         // adaptation de l'œil
+        let want = self.expo_but(self.pl.eye(1.0));
         let e = self.pl.eye(1.0).floor().as_ivec3();
         let sk = self.world.sky_light(e.x, e.y, e.z) as f32 / 15.0;
-        let day = (env::sky(self.time).amb.y / 0.62).clamp(0.0, 1.0);
-        let lum = (sk * sk * day).max(self.world.block_light(e.x, e.y, e.z) as f32 / 15.0 * 0.45);
-        let want = 1.15 + 1.6 * (1.0 - lum.sqrt()).powf(1.6);
         self.open_s += ((sk * 3.0).min(1.0) - self.open_s) * (dt * 1.2).min(1.0);
         self.expo += (want - self.expo) * (dt * 1.4).min(1.0);
     }
 
+    /// Exposition vers laquelle tend l'œil placé en `p`.
+    pub fn expo_but(&self, p: DVec3) -> f32 {
+        let e = p.floor().as_ivec3();
+        let sk = self.world.sky_light(e.x, e.y, e.z) as f32 / 15.0;
+        let day = (env::sky(self.time).amb.y / 0.62).clamp(0.0, 1.0);
+        let lum = (sk * sk * day).max(self.world.block_light(e.x, e.y, e.z) as f32 / 15.0 * 0.45);
+        1.15 + 1.6 * (1.0 - lum.sqrt()).powf(1.6)
+    }
     fn act(&mut self, inp: &Input, dt: f32) {
         if inp.mmb_p {
             if let Some(h) = &self.aim {
@@ -787,11 +795,12 @@ impl Game {
         self.parts = ps;
     }
     fn part_geo(&self, cam: DVec3, out: &mut Vec<EV>) {
-        let d = self.pl.dir();
+        let d = self.oeil.map_or(self.pl.dir(), |(_, y, p)| Vec3::new(-y.sin() * p.cos(), p.sin(), -y.cos() * p.cos()));
         let r = d.cross(Vec3::Y).normalize_or(Vec3::X);
         let u = r.cross(d);
         for p in &self.parts {
             let c = (p.pos - cam).as_vec3();
+            if c.length_squared() < 0.5 && p.size > 0.05 { continue; }
             let s = p.size * (p.life / p.max * 2.0).min(1.0);
             let k = p.col.map(|v| (v.min(1.0) * 255.0) as u8);
             let q = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(a, b)| EV {
@@ -841,6 +850,7 @@ impl Game {
     }
 
     pub fn camera(&self, fov: f32) -> Camera {
+        if let Some((pos, yaw, pitch)) = self.oeil { return Camera { pos, yaw, pitch, roll: 0.0, fov: fov.to_radians() }; }
         let mut pos = self.pl.eye(self.alpha as f64);
         let b = self.pl.bob;
         let a = self.pl.bob_amt;
@@ -909,12 +919,25 @@ impl Game {
         self.levi_geo(&r.rigs, cp, &mut ents);
         self.dart_geo(&r.rigs, cp, &mut ents);
         self.nef_geo(r, cp, &mut ents);
-        self.gardien_geo(&r.rigs, cp, &mut ents);
+        if let Some(m) = self.gardien_geo(&r.rigs, cp, &mut ents) {
+            // l'objet tenu, au bout du bras
+            let it = self.held();
+            if let Some(&k) = r.item_models.get(&(it.id as u32)) {
+                let bloc = it.id < 256 && !matches!(blocks::def(it.id).kind, Kind::Cross | Kind::Torch | Kind::Ladder);
+                let l = if bloc { Mat4::from_translation(Vec3::new(0.0, -0.10, -0.14)) * Mat4::from_rotation_y(0.7) * Mat4::from_scale(Vec3::splat(0.30)) }
+                    else { Mat4::from_translation(Vec3::new(0.0, 0.02, -0.26)) * Mat4::from_rotation_y(std::f32::consts::FRAC_PI_2) * Mat4::from_rotation_z(-0.55) * Mat4::from_scale(Vec3::splat(0.62)) };
+                ents.push((k, self.inst(m * l, self.pl.pos + DVec3::Y, Vec4::ZERO)));
+            }
+        }
         self.barque_geo(&r.rigs, cp, &mut ents);
         let mut view_ents = vec![];
-        if show_hand && !self.outside && !(self.bord.is_some() && self.held().empty()) {
+        if show_hand && !self.outside && self.oeil.is_none() && !(self.bord.is_some() && self.held().empty()) {
             self.hand(r, &cam, &mut view_ents);
         }
+        let noye = match self.oeil {
+            Some((p, ..)) => { let q = p.floor().as_ivec3(); wet(self.world.get(q.x, q.y, q.z)) && (p.y.fract() < 0.875 || wet(self.world.get(q.x, q.y + 1, q.z))) }
+            None => self.pl.eye_water,
+        };
         let (lvl, dens) = self.ink();
         let mut sky = env::sky(self.time);
         self.sky.apply(&mut sky);
@@ -930,7 +953,7 @@ impl Game {
         Frame {
             time: self.clock, sky, lantern, wx: self.wx(), frost: self.sky.cover,
             lamps: self.levi_lamps(cp).into_iter().chain(self.meduse_lamps(cp)).chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
-            underwater: self.pl.eye_water, exposure: self.expo, ink: Vec4::new(lvl, dens * if self.pl.eye_water { 0.22 } else { 1.0 } * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, self.open_s, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
+            underwater: noye, exposure: self.expo, ink: Vec4::new(lvl, dens * if noye { 0.22 } else { 1.0 } * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, self.open_s, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
             beacons: self.beacons(cp),
             far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents, view_ents, parts, ui: vec![], cam,
         }

@@ -7,7 +7,7 @@ use crate::items;
 use crate::models;
 use crate::render::{Frame, Renderer};
 use crate::ui::*;
-use glam::{Mat3, Vec3};
+use glam::{DVec3, Mat3, Vec3};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use winit::keyboard::KeyCode as K;
@@ -48,10 +48,37 @@ pub enum Screen {
     Worlds,
     Create,
     Settings,
+    /// liste des commandes
+    Keys,
     Play,
     Pause,
 }
+/// Mode photo : l'œil quitte le corps, le monde retient son souffle.
+pub struct Photo {
+    pub pos: DVec3,
+    vel: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub fov: f32,
+    time0: f64,
+    expo0: f32,
+    pub vie: bool,
+    pub aide: bool,
+}
+/// Rayon d'action de l'œil autour du joueur.
+const LAISSE: f64 = 90.0;
+/// (touche, effet)
+const TOUCHES: [(&str, &str); 24] = [
+    ("Z Q S D", "marcher"), ("Espace", "sauter, monter"), ("Maj", "s'accroupir, descendre"), ("Ctrl", "courir, nager vite"),
+    ("Clic gauche", "casser, frapper"), ("Clic droit", "poser, activer, manger"), ("Clic milieu", "prendre le bloc visé"), ("Molette, 1-9", "choisir un objet"),
+    ("R", "forme du bloc"), ("Maj + clic droit", "poser sans activer"), ("G", "jeter"), ("L", "allumer le fanal"),
+    ("E", "sac et fabrication"), ("J", "carnet et carte"), ("T", "vue extérieure"), ("P", "mode photo"),
+    ("F", "voler (créatif)"), ("V", "tenir la barre d'une nef"), ("C", "amarrer la nef"), ("Échap", "pause, sauvegarde"),
+    ("F1", "cacher l'interface"), ("F2", "enregistrer une image"), ("F3", "informations"), ("F11", "plein écran"),
+];
 pub struct App {
+    pub photo: Option<Photo>,
+    idee: String,
     pub set: Settings,
     pub screen: Screen,
     back: Screen,
@@ -85,10 +112,12 @@ impl App {
         r.set_ui_atlas(ATLAS, &atlas.px);
         let set = Settings::load();
         let mut a = App {
+            photo: None, idee: String::new(),
             set, screen: Screen::Title, back: Screen::Title, game: None, atlas: std::rc::Rc::new(atlas), quit: false, want_grab: false, hud: true, debug: false, shot: false, worlds: list_worlds(), scroll: 0,
             confirm_del: None, name: String::new(), seed: String::new(), creative: false, field: 0, fps: 0.0, t: 0.0, apply: true, bag: Default::default(), audio: crate::audio::Audio::new(sound), mood: Default::default(), mood_t: 0.0,
         };
         a.panorama();
+        a.proposer();
         a
     }
     /// Décor vivant derrière les menus.
@@ -118,7 +147,7 @@ impl App {
     /// Une image complète : logique puis description du rendu.
     /// Transmet les bruitages en attente et le décor sonore.
     fn sounds(&mut self, dt: f32) {
-        let menu = matches!(self.screen, Screen::Title | Screen::Worlds | Screen::Create) || (self.screen == Screen::Settings && self.back == Screen::Title);
+        let menu = matches!(self.screen, Screen::Title | Screen::Worlds | Screen::Create) || (matches!(self.screen, Screen::Settings | Screen::Keys) && self.back == Screen::Title);
         if let Some(g) = &mut self.game {
             let (s, c) = g.pl.yaw.sin_cos();
             let e = g.pl.eye(1.0);
@@ -149,10 +178,12 @@ impl App {
         r.scale = self.set.scale;
         r.shadows = self.set.shadows;
         let playing = self.screen == Screen::Play;
-        let menu_bg = matches!(self.screen, Screen::Title | Screen::Worlds | Screen::Create) || (self.screen == Screen::Settings && self.back == Screen::Title);
+        let menu_bg = matches!(self.screen, Screen::Title | Screen::Worlds | Screen::Create) || (matches!(self.screen, Screen::Settings | Screen::Keys) && self.back == Screen::Title);
+        if self.photo.is_some() && (!playing || self.game.as_ref().map_or(true, |g| g.hp <= 0.0)) { self.photo_fin(); }
+        let photo = self.photo_step(inp, dt);
         // --- sac et panneaux
-        let mut toggled = false;
-        if playing {
+        let mut toggled = photo;
+        if playing && self.photo.is_none() && !photo {
             if let Some(g) = &mut self.game {
                 if g.open.is_some() && (inp.hit(K::Escape) || inp.hit(K::KeyE) || inp.hit(K::KeyJ)) {
                     self.bag.close(g);
@@ -181,6 +212,7 @@ impl App {
                     self.set.store();
                     self.screen = self.back.clone();
                 }
+                Screen::Keys => self.screen = if self.back == Screen::Pause { Screen::Pause } else { Screen::Settings },
                 Screen::Worlds | Screen::Create => self.screen = Screen::Title,
                 Screen::Title => {}
             }
@@ -201,12 +233,13 @@ impl App {
         if menu_bg {
             g.pl.yaw = 0.6 + self.t * 0.012;
         }
-        let paused = self.screen == Screen::Pause || (self.screen == Screen::Settings && !menu_bg);
+        let paused = self.screen == Screen::Pause || (matches!(self.screen, Screen::Settings | Screen::Keys) && !menu_bg);
+        let fige = self.photo.as_ref().is_some_and(|p| !p.vie);
         if g.hp <= 0.0 && g.open.is_some() {
             self.bag.close(g);
         }
-        g.update(if playing && g.open.is_none() { Some(inp) } else { None }, if paused { 0.0 } else { dt }, 0.0021 * self.set.sens);
-        let mut f = g.frame(r, if menu_bg { 62.0 } else { self.set.fov }, self.hud && !menu_bg);
+        g.update(if playing && g.open.is_none() && self.photo.is_none() && !photo { Some(inp) } else { None }, if paused || fige { 0.0 } else { dt }, 0.0021 * self.set.sens);
+        let mut f = g.frame(r, if menu_bg { 62.0 } else { self.photo.as_ref().map_or(self.set.fov, |p| p.fov) }, self.hud && !menu_bg && self.photo.is_none());
         if menu_bg {
             f.view_ents.clear();
             f.parts.clear();
@@ -217,7 +250,9 @@ impl App {
         ui.rclick = inp.rmb_p;
         match self.screen.clone() {
             Screen::Play => {
-                if self.hud {
+                if let Some(p) = &self.photo {
+                    if p.aide && !self.shot { cadre(&mut ui, g, p); }
+                } else if self.hud {
                     hud(&mut ui, g, self.debug, self.fps, r);
                 }
                 if let Some(o) = g.open {
@@ -239,6 +274,57 @@ impl App {
         f
     }
 
+    fn photo_fin(&mut self) {
+        if let (Some(p), Some(g)) = (self.photo.take(), &mut self.game) {
+            if !p.vie || (g.time - p.time0).abs() > 0.0 { g.time = p.time0; }
+            g.expo = p.expo0;
+            g.oeil = None;
+        }
+    }
+    /// Commandes du mode photo ; vrai si l'image en cours lui appartient.
+    fn photo_step(&mut self, inp: &Input, dt: f32) -> bool {
+        if self.screen != Screen::Play { return false; }
+        let Some(g) = &mut self.game else { return false };
+        let Some(p) = &mut self.photo else {
+            if inp.hit(K::KeyP) && g.ready && g.hp > 0.0 && g.open.is_none() && g.sleeping.is_none() {
+                let (s, c) = g.pl.yaw.sin_cos();
+                let eye = g.pl.eye(1.0);
+                // recule un peu pour voir le veilleur, si la place existe
+                let d = Vec3::new(s, 0.35, c).normalize();
+                let t = crate::player::raycast(eye, d, 3.6, false, &|x, y, z| g.world.get(x, y, z), &|s, _, _, _| def(s).solid).map_or(3.2, |h| (h.t - 0.4).max(0.0));
+                self.photo = Some(Photo { pos: eye + (d * t).as_dvec3(), vel: Vec3::ZERO, yaw: g.pl.yaw, pitch: g.pl.pitch - 0.12, fov: 60.0, time0: g.time, expo0: g.expo, vie: false, aide: true });
+                return true;
+            }
+            return false;
+        };
+        if inp.hit(K::KeyP) || inp.hit(K::Escape) {
+            self.photo_fin();
+            return true;
+        }
+        let k = 0.0021 * self.set.sens * p.fov / 75.0;
+        p.yaw -= inp.look.0 * k;
+        p.pitch = (p.pitch - inp.look.1 * k).clamp(-1.55, 1.55);
+        p.fov = (p.fov * (1.0 - inp.wheel * 0.07)).clamp(12.0, 110.0);
+        let ax = |a: K, b: K| inp.down(a) as i32 as f32 - inp.down(b) as i32 as f32;
+        let (s, c) = p.yaw.sin_cos();
+        let f = Vec3::new(-s * p.pitch.cos(), p.pitch.sin(), -c * p.pitch.cos());
+        let want = (f * ax(K::KeyW, K::KeyS) + Vec3::new(c, 0.0, -s) * ax(K::KeyD, K::KeyA) + Vec3::Y * ax(K::Space, K::ShiftLeft)).normalize_or_zero() * if inp.down(K::ControlLeft) { 16.0 } else { 4.5 };
+        p.vel += (want - p.vel) * (dt * 5.0).min(1.0);
+        // l'œil glisse contre la matière
+        let lueur = g.glow();
+        let m = crate::player::sweep(&g.world, &[], crate::player::Aabb::feet(p.pos - DVec3::Y * 0.18, 0.18, 0.36), (p.vel * dt).as_dvec3(), 0.0, &lueur);
+        p.pos += m.d;
+        let o = p.pos - g.pl.pos;
+        if o.length() > LAISSE { p.pos = g.pl.pos + o.normalize() * LAISSE; }
+        let h = ax(K::ArrowRight, K::ArrowLeft) as f64;
+        g.time = (g.time + h * dt as f64 * env::DAY / 24.0 * if inp.down(K::ControlLeft) { 4.0 } else { 1.0 }).max(0.0);
+        if inp.hit(K::KeyV) { p.vie = !p.vie; }
+        if inp.hit(K::F1) { p.aide = !p.aide; self.hud = !self.hud; }
+        if inp.lmb_p || inp.hit(K::Enter) { self.shot = true; }
+        g.oeil = Some((p.pos, p.yaw, p.pitch));
+        g.expo += (g.expo_but(p.pos) - g.expo) * (dt * 2.5).min(1.0);
+        true
+    }
     fn menus(&mut self, ui: &mut Ui, inp: &Input, s: Screen) {
         let (w, h) = (ui.w, ui.h);
         let cx = (w / 2.0).round();
@@ -345,6 +431,7 @@ impl App {
                             v.pop();
                         }
                     }
+                    if k == 0 && v.is_empty() { ui.text(x + 19.0, fy + 16.0, &self.idee, [0.55, 0.60, 0.72, 0.65]); }
                     let s = if on && (self.t * 2.0) as i32 % 2 == 0 { format!("{v}_") } else { v.clone() };
                     ui.text(x + 19.0, fy + 16.0, &s, CREAM);
                 }
@@ -364,15 +451,15 @@ impl App {
                     self.screen = Screen::Title;
                 }
                 if ui.button(x + 132.0, y + 152.0, 114.0, 20.0, "Créer", true) || inp.hit(K::Enter) {
-                    let n = if self.name.trim().is_empty() { "Nouveau monde".to_string() } else { self.name.trim().to_string() };
+                    let n = if self.name.trim().is_empty() { self.idee.clone() } else { self.name.trim().to_string() };
                     let g = Game::create(&n, &self.seed, self.creative, self.set.radius);
                     self.play(g);
                 }
             }
             Screen::Settings => {
                 ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.45));
-                let (pw, x, y) = (280.0, cx - 140.0, h / 2.0 - 104.0);
-                ui.panel(x, y, pw, 208.0);
+                let (pw, x, y) = (280.0, cx - 140.0, h / 2.0 - 80.0);
+                ui.panel(x, y, pw, 160.0);
                 ui.center(cx, y + 9.0, "RÉGLAGES", BRASS);
                 let held = inp.lmb;
                 let s = &mut self.set;
@@ -412,19 +499,36 @@ impl App {
                     s.full = !s.full;
                     self.apply = true;
                 }
-                row += 24.0;
-                for (i, l) in ["ZQSD marcher · Espace sauter · Maj s'accroupir · Ctrl courir", "Clic casser, frapper · Clic droit poser, activer, manger · R forme du bloc", "E sac · J carnet et carte · L fanal · G jeter · F voler (créatif) · T vue · F2 photo · F3 infos"].into_iter().enumerate() {
-                    ui.center(cx, row + i as f32 * 11.0, l, DIM);
+                if ui.button(b, row, sw, 16.0, "Commandes", true) {
+                    self.screen = Screen::Keys;
                 }
-                if ui.button(cx - 50.0, y + 184.0, 100.0, 18.0, "Retour", true) {
+                if ui.button(cx - 50.0, y + 134.0, 100.0, 18.0, "Retour", true) {
                     self.set.store();
                     self.screen = self.back.clone();
                 }
             }
+            Screen::Keys => {
+                ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.55));
+                let (pw, ph) = (376.0, 192.0);
+                let (x, y) = ((cx - pw / 2.0).round(), (h / 2.0 - ph / 2.0).round());
+                ui.panel(x, y, pw, ph);
+                ui.center(cx, y + 9.0, "COMMANDES", BRASS);
+                for (i, (k, t)) in TOUCHES.iter().enumerate() {
+                    let (c, l) = (i / 12, i % 12);
+                    let (kx, ky) = (x + 12.0 + c as f32 * 196.0, y + 25.0 + l as f32 * 11.5);
+                    let kw = ui.width(k);
+                    ui.rect(kx, ky - 1.0, kw + 6.0, 10.0, INK2);
+                    ui.text(kx + 3.0, ky, k, CREAM);
+                    ui.text(kx + if c == 0 { 80.0 } else { 38.0 }, ky, t, DIM);
+                }
+                if ui.button(cx - 50.0, y + ph - 24.0, 100.0, 17.0, "Retour", true) {
+                    self.screen = if self.back == Screen::Pause { Screen::Pause } else { Screen::Settings };
+                }
+            }
             Screen::Pause => {
                 ui.rect(0.0, 0.0, w, h, hex(0x0a0f1e, 0.5));
-                let (x, y) = (cx - 80.0, h / 2.0 - 60.0);
-                ui.panel(x, y, 160.0, 112.0);
+                let (x, y) = (cx - 80.0, h / 2.0 - 72.0);
+                ui.panel(x, y, 160.0, 136.0);
                 ui.center(cx, y + 9.0, "PAUSE", BRASS);
                 if ui.button(x + 12.0, y + 24.0, 136.0, 20.0, "Reprendre", true) {
                     self.screen = Screen::Play;
@@ -434,7 +538,11 @@ impl App {
                     self.back = Screen::Pause;
                     self.screen = Screen::Settings;
                 }
-                if ui.button(x + 12.0, y + 78.0, 136.0, 20.0, "Sauvegarder et quitter", true) {
+                if ui.button(x + 12.0, y + 72.0, 136.0, 20.0, "Commandes", true) {
+                    self.back = Screen::Pause;
+                    self.screen = Screen::Keys;
+                }
+                if ui.button(x + 12.0, y + 102.0, 136.0, 20.0, "Sauvegarder et quitter", true) {
                     self.leave();
                 }
             }
@@ -443,9 +551,16 @@ impl App {
     }
     fn open_create(&mut self) {
         self.screen = Screen::Create;
+        self.proposer();
         self.name.clear();
         self.seed.clear();
         self.field = 0;
+    }
+    /// Nom de monde proposé, différent à chaque fois.
+    fn proposer(&mut self) {
+        let k = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.subsec_millis() as i32 * 31 + d.as_secs() as i32 % 9973);
+        let lieu = crate::ruins::nom([k, 3, k / 7]);
+        self.idee = format!("{} {lieu}", ["Les rives de", "La combe de", "Le guet de", "Les hauts de", "Le val de", "La veille de"][k as usize % 6]);
     }
     fn load(&mut self, p: PathBuf, m: Meta) {
         let g = Game::open(Some(p), m, self.set.radius);
@@ -498,6 +613,21 @@ pub fn logo(ui: &mut Ui, cx: f32, y: f32, t: f32) {
     }
 }
 
+/// Repères du mode photo : tiers, heure, focale.
+fn cadre(ui: &mut Ui, g: &Game, p: &Photo) {
+    let (w, h) = (ui.w, ui.h);
+    for i in 1..3 {
+        ui.rect((w * i as f32 / 3.0).round(), 0.0, 1.0, h, hex(0xfff6e0, 0.10));
+        ui.rect(0.0, (h * i as f32 / 3.0).round(), w, 1.0, hex(0xfff6e0, 0.10));
+    }
+    ui.grad(0.0, h - 34.0, w, 34.0, hex(0x0a0f1e, 0.0), hex(0x0a0f1e, 0.75));
+    let t = env::tod(g.time) * 24.0;
+    let mm = 12.0 / (p.fov.to_radians() / 2.0).tan();
+    ui.text(8.0, 8.0, "PHOTO", BRASS);
+    ui.text(44.0, 8.0, &format!("{:02} h {:02} · {mm:.0} mm · {}", t as i32, (t.fract() * 60.0) as i32, if p.vie { "le monde vit" } else { "monde figé" }), CREAM);
+    ui.center(w / 2.0, h - 24.0, "Clic : enregistrer · Molette : focale · Flèches : heure · V : figer ou non", CREAM);
+    ui.center(w / 2.0, h - 12.0, "ZQSD, Espace, Maj : déplacer l'œil · F1 : cacher l'aide · P : revenir", DIM);
+}
 fn hud(ui: &mut Ui, g: &Game, debug: bool, fps: f32, r: &Renderer) {
     let (w, h) = (ui.w, ui.h);
     let (cx, cy) = ((w / 2.0).floor(), (h / 2.0).floor());
