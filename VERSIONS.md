@@ -278,3 +278,16 @@ git worktree add ..\fanal-v0.19.0 v0.19.0; & ..\fanal-v0.19.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v0.20.0 v0.20.0; & ..\fanal-v0.20.0\Fanal.exe
 ```
+
+## v0.21.0 — Les lanternes célestes
+
+- **Heure** : 17:16 · **écoulé** : 3 h 42
+- **Visible** : **des lanternes de papier qui montent dans la nuit.** Les habitants d'un hameau rebâti en lâchent chaque soir ; le joueur peut en fabriquer pour baliser un refuge, visible à des centaines de blocs, ou pour éclairer une salle : sous un plafond, elles s'arrêtent et repoussent l'encre.
+- **Captures en plus** : `captures/v0.21.0-lanternes.png` (mise en scène : hameau achevé et 60 lanternes lâchées par l'outil de capture).
+- **Tests** : `--test celeste` 6/6 (fabrication, lâcher, montée, plafond, rechargement, extinction), `--test hameau` 13/13 (fête du soir), les dix-neuf autres scénarios sans échec.
+- **Défauts connus** : une lanterne céleste ne compose pas la pierre de veille ; sa dérive ne contourne pas les îles du ciel ; sons mesurés, jamais écoutés.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v0.21.0 v0.21.0; & ..\fanal-v0.21.0\Fanal.exe
+```

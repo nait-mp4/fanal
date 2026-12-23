@@ -57,6 +57,9 @@ pub struct Meta {
     /// hameaux rallumés, et échanges du jour (hameau, métier, offre, jour, nombre)
     #[serde(default)]
     pub habites: Vec<[i32; 3]>,
+    /// lanternes célestes en vol
+    #[serde(default)]
+    pub celestes: Vec<crate::celeste::Celeste>,
     /// réparation des hameaux : lieu, pierres remises, heure de la dernière
     #[serde(default)]
     pub chantiers: Vec<([i32; 3], u32, f64)>,
@@ -86,7 +89,7 @@ impl Default for Meta {
         Meta {
             name: "Monde".into(), seed: 1, creative: false, time: env::DAY * 0.285, pos: [0.0, 120.0, 0.0], yaw: 0.0, pitch: 0.0, inv: vec![], sel: 0,
             spawn: [0.0; 3], fresh: true, version: env!("CARGO_PKG_VERSION").into(), played: 0.0, hp: 20.0, food: 20.0, equipped: Default::default(), drops: vec![],
-            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], equerres: vec![], barques: vec![], habites: vec![], chantiers: vec![], troc: vec![], braises: vec![],
+            chests: vec![], furnaces: vec![], dusk_day: 0, deaths: 0, lit: true, mobs: vec![], phares: vec![], seen: vec![], tips: 0, nefs: vec![], goals: 0, flags: 0, lieux: vec![], vu: Default::default(), levi: [0.0; 5], aubes: vec![], optiques: vec![], equerres: vec![], barques: vec![], habites: vec![], chantiers: vec![], celestes: vec![], troc: vec![], braises: vec![],
         }
     }
 }
@@ -943,6 +946,7 @@ impl Game {
         }
         self.optique_geo(cp, &mut parts);
         self.chant_geo(cp, &mut parts);
+        self.celeste_geo(cp, &mut parts);
         self.part_geo(cp, &mut parts);
         self.meteo_geo(cp, &mut parts);
         let mut ents = vec![];
@@ -985,8 +989,8 @@ impl Game {
         let open = self.world.sky_light(eb.x, eb.y, eb.z) as f32 / 15.0;
         Frame {
             time: self.clock, sky, lantern, wx: self.wx(), frost: self.sky.cover,
-            betes: { let l = self.gobe_lamps(cp); std::array::from_fn(|i| l.get(i).copied().filter(|v| gl.r <= 0.0 || ((gl.pos - cp).as_vec3() - v.truncate()).length() > 0.5).unwrap_or(Vec4::ZERO)) },
-            lamps: self.levi_lamps(cp).into_iter().chain(self.meduse_lamps(cp)).chain(self.gobe_lamps(cp)).chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
+            betes: { let mut l = self.gobe_lamps(cp); l.extend(self.celeste_lamps(cp)); l.sort_by(|a, b| a.truncate().length().total_cmp(&b.truncate().length())); std::array::from_fn(|i| l.get(i).copied().filter(|v| gl.r <= 0.0 || ((gl.pos - cp).as_vec3() - v.truncate()).length() > 0.5).unwrap_or(Vec4::ZERO)) },
+            lamps: self.levi_lamps(cp).into_iter().chain(self.meduse_lamps(cp)).chain(self.gobe_lamps(cp)).chain(self.celeste_lamps(cp)).chain(self.nef_lamps(cp)).chain(self.near_lamps.iter().map(|l| Vec4::new((l.x as f64 + 0.5 - cp.x) as f32, (l.y as f64 + 0.5 - cp.y) as f32, (l.z as f64 + 0.5 - cp.z) as f32, l.w))).collect(),
             underwater: noye, exposure: self.expo, ink: Vec4::new(lvl, dens * if noye { 0.22 } else { 1.0 } * (0.25 + 0.75 * open.min(1.0)) * if open > 0.05 { 1.0 } else { 0.0 }, self.open_s, 0.0), hurt: self.flash * 0.8 + if self.hp <= 4.0 && !self.meta.creative { 0.25 + 0.1 * (self.clock * 4.0).sin() } else { 0.0 },
             beacons: self.beacons(cp),
             far_cut: (self.world.ready_radius * CS as f32 - 26.0).max(0.0), ents, view_ents, parts, ui: vec![], cam,

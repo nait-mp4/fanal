@@ -34,6 +34,7 @@ pub fn run(b: &mut Bot, name: &str) {
         "equerre" => equerre(b),
         "chant" => chant(b),
         "gobe" => gobe(b),
+        "celeste" => celeste(b),
         "touches" => touches(b),
         "vitrail" => vitrail(b),
         n if n.starts_with("singe") => singe(b, n[5..].parse().unwrap_or(1)),
@@ -989,6 +990,64 @@ fn touches(b: &mut Bot) {
     b.check("« Par défaut » rend les touches d'origine", n == 0);
     crate::touches::publier(&[]);
 }
+fn celeste(b: &mut Bot) {
+    use crate::celeste::{place, VIE};
+    let mut g = Game::create("Essai celeste", "fanal", false, 6);
+    g.meta.tips = 6;
+    b.a.play(g);
+    b.load();
+    b.g().no_spawn = true;
+    b.g().mobs.clear();
+    b.g().time = env_time(1, 21.0);
+    let p = arena(b, 8);
+    let r = crate::items::recipes().iter().find(|r| r.out.id == crate::items::CELESTE).unwrap();
+    b.g().inv[0] = Stack::new(TORCHE as u16, 1);
+    b.g().inv[1] = Stack::new(crate::items::FIBRE, 2);
+    b.g().inv[2] = Stack::new(crate::items::BATON, 1);
+    let s = crate::items::craft(&mut b.g().inv, r);
+    let vide = b.g().inv.iter().all(|s| s.empty());
+    b.check(&format!("une torche, deux fibres, un bâton : {} lanternes", s.n), s.n == 2 && vide);
+    b.g().inv[0] = s;
+    b.g().sel = 0;
+    b.g().pl.pitch = 0.2;
+    b.hold(&[], 0.1);
+    b.mouse(false, 0.02);
+    b.hold(&[], 0.3);
+    let (n, k) = (b.g().meta.celestes.len(), b.g().inv[0].n);
+    b.check(&format!("un clic en lâche une ({n} en l'air, reste {k})"), n == 1 && k == 1);
+    let l = b.g().meta.celestes[0];
+    let h = |b: &mut Bot| { let t = b.g().time; place(&l, t).y - l.0[1] };
+    let (h0, c0) = (h(b), { let q = b.g().pl.eye(1.0); b.g().celeste_light(q) });
+    b.hold(&[], 10.0);
+    let (h1, c1) = (h(b), { let q = b.g().pl.eye(1.0); b.g().celeste_light(q) });
+    for _ in 0..50 { b.hold(&[], 1.0); b.g().hp = 20.0; b.g().food = 20.0; }
+    let h2 = h(b);
+    b.check(&format!("elle monte ({h0:.1}, {h1:.1}, {h2:.1} blocs) et sa lueur s'éloigne ({c0:.1} puis {c1:.1})"), h0 < 1.5 && h1 > 6.0 && h2 > 35.0 && c0 > 4.0 && c1 < c0);
+    // sous un plafond, elle reste et tient l'encre à distance
+    for x in -3..=3 { for z in -3..=3 { b.g().put(p + IVec3::new(x, 4, z), BRIQUE as u16); } }
+    b.hold(&[], 0.1);
+    b.mouse(false, 0.02);
+    for _ in 0..20 { b.hold(&[], 1.0); b.g().hp = 20.0; }
+    let (l2, t) = (*b.g().meta.celestes.last().unwrap(), b.g().time);
+    let y = place(&l2, t).y - p.y as f64;
+    let q = b.g().pl.eye(1.0);
+    let (c, vide) = (b.g().celeste_light(q), b.g().inv[0].empty());
+    b.check(&format!("sous un plafond à 4 blocs, elle s'arrête à {y:.1} et éclaire ({c:.1})"), y > 2.4 && y < 3.7 && c > 7.0 && vide);
+    // retrouvée au rechargement, éteinte à l'aube
+    b.g().save();
+    let (dir, mt) = list_worlds().into_iter().find(|w| w.1.name == "Essai celeste").expect("monde listé");
+    let g = Game::open(Some(dir), mt, 6);
+    b.a.play(g);
+    b.load();
+    let t = b.g().time;
+    let n = b.g().meta.celestes.len();
+    let d = b.g().meta.celestes.last().map_or(9.0, |l| (place(l, t) - place(&l2, t)).length());
+    b.check(&format!("{n} lanternes toujours en l'air au rechargement (écart {d:.2})"), n == 2 && d < 0.01);
+    b.g().time += VIE;
+    b.hold(&[], 0.2);
+    let c = b.g().celeste_light(q);
+    b.check("leur flamme s'éteint après dix minutes", c == 0.0);
+}
 fn gobe(b: &mut Bot) {
     use crate::gobe::{portee, GOBE};
     let mut g = Game::create("Essai gobe", "fanal", false, 6);
@@ -1582,6 +1641,13 @@ fn hameau(b: &mut Bot) {
     let (s, n) = (b.g().world.get(plan[mien].0.x, plan[mien].0.y, plan[mien].0.z), b.g().meta.chantiers[0].1);
     b.check(&format!("deux jours plus tard : {fait} cases sur {} rebâties (compteur {n})", plan.len()), n as usize == plan.len() && fait * 100 >= plan.len() * 95);
     b.check("ce que le joueur a posé reste en place", id(s) == LAINE_ROUGE);
+    // le soir venu, ils lâchent leurs lanternes
+    b.g().time = env_time(5, 19.1);
+    b.hold(&[], 30.0);
+    let l = b.g().meta.celestes.clone();
+    let t = b.g().time;
+    let h = l.iter().map(|l| crate::celeste::place(l, t).y - l.0[1]).fold(0.0, f64::max);
+    b.check(&format!("hameau rebâti : {} lanternes montent au soir, la plus haute à {h:.0} blocs", l.len()), l.len() >= 6 && h > 25.0);
     b.g().freeze_time = true;
     b.g().time = env_time(5, 12.0);
     // reprise

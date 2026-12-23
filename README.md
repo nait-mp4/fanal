@@ -2,7 +2,7 @@
 
 Survie et construction en voxels, à la première personne. **Ici, la lumière est une matière.**
 
-![Le monde de FANAL](captures/v0.7.0-hameau.png)
+![Le monde de FANAL](captures/v0.21.0-lanternes.png)
 
 Chaque nuit, une marée d'encre monte du sol et efface ce qu'elle touche. La lumière la repousse, mais elle fait plus que cela : elle **compose** certains blocs. La *pierre de veille* n'est solide qu'éclairée, la *pierre d'ombre* ne l'est que dans le noir. Une torche déplacée ouvre une porte, une lanterne éteinte retire un pont, un dard de lueur en tend un à distance. Une *lentille* projette jusqu'à 24 blocs la lumière posée dans son dos : le rayon solidifie, éclaire, chasse l'encre, et se coupe quand quelqu'un le traverse. Et une construction bâtie autour d'un cœur de nef s'envole.
 
@@ -56,7 +56,7 @@ Trois phares rallumés attirent quelque chose.
 - **Vitraux** : le soleil peint leurs couleurs au sol, et un rayon qui en traverse un change de nature. **Garance** : il brûle les bêtes. **Mousse** : il fait pousser blé, arbres et baies. **Azur** : il vous porte, dans les airs comme dans les coudes. Un pas de côté pour descendre, Maj pour redescendre un puits vertical.
 - **Carillon** : une impulsion parcourt chaque rayon, une case par temps, six par seconde, et fait sonner les carillons qu'elle traverse. Clic droit : note plus haute ; R : plus basse (quinze notes). La couleur du rayon choisit le timbre (lamelle, corde grave, flûte, cristal), sa longueur arrondie à quatre temps fait la boucle, et tous les rayons jouent ensemble. Les moutelles dansent.
 - Un corps coupe le rayon : une lentille, un couloir et trois pierres de veille au sol font une trappe.
-- **Équerre du bâtisseur** : reflète tout ce que vous posez ou cassez à moins de 24 blocs. Clic droit dessus : est-ouest, nord-sud, ou en croix (quatre blocs d'un clic). Les reflets consomment leurs blocs ; l'aperçu bleu montre où ils iront.
+- **Équerre du bâtisseur** : reflète tout ce que vous posez ou cassez à moins de 24 blocs (un coffre ou un fourneau se reflète, mais ne se casse qu'un à la fois). Clic droit dessus : est-ouest, nord-sud, ou en croix (quatre blocs d'un clic). Les reflets consomment leurs blocs ; l'aperçu bleu montre où ils iront.
 - **Truelle** : prolonge d'un clic toute la face visée. **Cœur de nef** : fait voler ce qui l'entoure.
 
 ## Ramener la vie
@@ -65,7 +65,9 @@ Les hameaux sont vides et leurs lampadaires éteints (clic droit pour rallumer u
 
 ## Les hameaux se relèvent
 
-Un hameau rallumé se rebâtit : de jour, ses habitants remettent une pierre toutes les sept secondes environ, porte et lanterne comprises. Le chantier avance aussi en votre absence et pendant votre sommeil. Ce que vous avez posé dans une maison reste à vous.
+Un hameau rallumé se rebâtit : de jour, ses habitants remettent une pierre toutes les sept secondes environ, porte et lanterne comprises. Le chantier avance aussi en votre absence et pendant votre sommeil. Ce que vous avez posé dans une maison reste à vous. Une fois le hameau achevé, ses habitants lâchent chaque soir des **lanternes célestes**.
+
+La lanterne céleste se fabrique aussi (une torche, deux fibres, un bâton : deux lanternes). Clic droit : elle monte à 46 blocs et veille dix minutes, visible de très loin, de quoi retrouver un refuge. Sous un plafond, elle s'y arrête, éclaire et tient l'encre à distance.
 
 ## Sous terre
 
@@ -92,6 +94,6 @@ Des robots jouent les scénarios de test avec les vraies touches, dans un dossie
 $env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
 ```
 
-Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail touches equerre chant gobe singe1`.
+Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail touches equerre chant gobe celeste singe1`.
 
 L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).

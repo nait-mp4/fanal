@@ -2,6 +2,7 @@
 //! FANAL — survie et construction en voxels, où la lumière est une matière.
 mod app;
 mod blocks;
+mod celeste;
 mod env;
 mod font;
 mod game;

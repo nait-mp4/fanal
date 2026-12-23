@@ -383,6 +383,15 @@ pub fn run(args: &[String]) -> i32 {
                     g.pl.fly = false;
                 }
             }
+            if let Some(k) = o.nums("--celestes") {
+                // lâchers échelonnés dans un rayon autour de l'œil
+                for i in 0..k[0] as i32 {
+                    let (a, d) = (i as f64 * 2.4, 6.0 + (i as f64 * 5.7) % k.get(1).copied().unwrap_or(30.0));
+                    let (x, z) = (g.pl.pos.x + a.cos() * d, g.pl.pos.z + a.sin() * d);
+                    let y = g.world.gen.surf(x.floor() as i32, z.floor() as i32).h.max(SEA as f32) as f64 + 2.5;
+                    g.meta.celestes.push(([x, y, z], g.time - 3.0 - (i as f64 * 3.7) % 45.0, 46.0));
+                }
+            }
             if o.has("--rebati") {
                 let p = g.pl.pos;
                 let mut l: Vec<_> = crate::ruins::lieux(&g.world.gen, p.x as i32, p.z as i32).into_iter().filter(|l| l.1 == crate::ruins::Lieu::Hameau).map(|l| l.0).collect();

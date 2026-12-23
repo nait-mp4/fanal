@@ -302,7 +302,7 @@ impl Game {
     /// Lumière qui protège : blocs éclairants ou fanal porté.
     pub fn safe_light(&self, p: DVec3) -> f32 {
         let b = p.floor().as_ivec3();
-        let mut l = (self.world.block_light(b.x, b.y, b.z) as f32).max(self.nef_light(p)).max(self.gobe_light(p));
+        let mut l = (self.world.block_light(b.x, b.y, b.z) as f32).max(self.nef_light(p)).max(self.gobe_light(p)).max(self.celeste_light(p));
         let g = self.glow();
         if g.r > 0.0 {
             l = l.max(14.0 * (1.0 - (p - g.pos).length() as f32 / g.r).max(0.0));
@@ -517,6 +517,10 @@ impl Game {
         let it = self.held();
         if it.id == items::TRUELLE {
             if edge { self.truelle_use(); }
+            return true;
+        }
+        if it.id == items::CELESTE {
+            if edge { self.celeste_use(); }
             return true;
         }
         if it.id == items::LANCE {

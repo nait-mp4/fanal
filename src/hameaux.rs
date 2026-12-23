@@ -104,7 +104,8 @@ impl Game {
         for _ in 0..12 {
             let (_, n, t) = self.meta.chantiers[i];
             let retard = self.time - t;
-            if n as usize >= total || retard < CADENCE { return; }
+            if n as usize >= total { self.fete(c); return; }
+            if retard < CADENCE { return; }
             let (q, a, b) = self.plan.1[n as usize];
             let vu = retard < CADENCE * 8.0;
             let o = q.as_dvec3() + DVec3::splat(0.5);
@@ -139,7 +140,7 @@ impl Game {
             }
             self.meta.chantiers[i].1 += 1;
             self.meta.chantiers[i].2 = if vu { self.time } else { t + CADENCE };
-            if n as usize + 1 == total { self.say(format!("{} est rebâti. Une lanterne brûle dans chaque maison.", ruins::nom(c))); }
+            if n as usize + 1 == total { self.say(format!("{} est rebâti. Ce soir, levez les yeux.", ruins::nom(c))); }
         }
     }
     fn place_libre(&self, c: [i32; 3], a0: f32) -> Option<DVec3> {
