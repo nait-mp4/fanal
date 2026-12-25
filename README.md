@@ -93,28 +93,6 @@ Le **gobe-lueur** avale les torches qu'il aperçoit et son ventre s'allume. Frap
 
 **P** détache l'œil du corps : le monde se fige, la caméra vole librement (jusqu'à 90 blocs), la molette règle la focale, les flèches gauche et droite l'heure du jour, **V** laisse vivre le monde, **F1** cache l'aide, un clic enregistre dans `mondes/photos`. **P** ou Échap rend la main, l'heure revient à sa place.
 
-## Compiler et vérifier
-
-```powershell
-cargo build --release
-```
-
-Des robots jouent les scénarios de test avec les vraies touches, dans un dossier de mondes jetable. `partie` joue du départ mains vides jusqu'au rechargement du monde :
-
-```powershell
-$env:FANAL_MONDES = "$env:TEMP\fanal-essai"; .\Fanal.exe --test partie
-```
-
-Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir rayon hameau mer photo vitrail touches equerre chant gobe celeste singe1`. `anciens` ouvre, réécrit et rouvre tous les mondes du dossier `FANAL_MONDES`.
-
-### Publier une version
-
-Le numéro est dans `Cargo.toml`. Une fois le travail enregistré dans un commit, cette commande envoie sur le compte GitHub nommé une copie sans les anciens exécutables, signée par ce compte ; GitHub construit l'installateur Windows et l'image macOS, y joue un essai, puis publie chacun dans *Releases* dès qu'il est prêt ([paquets.yml](.github/workflows/paquets.yml)). Sans `-Envoyer`, elle prépare la copie et n'envoie rien.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File outils\publier.ps1 -Compte <compte> -Envoyer
-```
-
 ## Limites connues
 
 - Les sons sont synthétisés et mesurés (niveau, justesse), mais personne ne les a encore écoutés : le volume se règle dans les Réglages.
@@ -123,4 +101,4 @@ powershell -ExecutionPolicy Bypass -File outils\publier.ps1 -Compte <compte> -En
 - Les boutons de la souris ne se réassignent pas. L'annulation (U) oublie les gestes à la fermeture du monde.
 - Testé sur une seule machine : Windows 11, GeForce RTX 4060. Pas de multijoueur.
 
-L'historique des versions et la commande pour rejouer chacune : [VERSIONS.md](VERSIONS.md).
+Ce que chaque version a apporté : [VERSIONS.md](VERSIONS.md).
