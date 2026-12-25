@@ -1796,7 +1796,10 @@ fn rayon(b: &mut Bot) {
     let night = b.g().world.block_light(q.x, q.y + 1, q.z);
     b.check(&format!("la veilleuse dort le jour ({day}) et s'allume la nuit ({night})"), day == 0 && night >= 13);
 }
-/// Mémoire vive occupée, en Mio.
+/// Mémoire vive occupée, en Mio ; mesurée sous Windows seulement.
+#[cfg(not(windows))]
+pub fn mem() -> f64 { 0.0 }
+#[cfg(windows)]
 pub fn mem() -> f64 {
     #[repr(C)]
     #[derive(Default)]

@@ -316,3 +316,15 @@ git worktree add ..\fanal-v1.0.0 v1.0.0; & ..\fanal-v1.0.0\Fanal.exe
 ```powershell
 git worktree add ..\fanal-v1.0.1 v1.0.1; & ..\fanal-v1.0.1\Fanal.exe
 ```
+
+## v1.0.2 — Une mémoire qui ne déborde plus
+
+- **Date** : 25 décembre 2026 (hors défi)
+- **Visible** : rien de nouveau. Première version avec des installateurs à télécharger : ceux de la v1.0.1 n'ont jamais été publiés.
+- **Corrigé** : sur une carte graphique très lente ou absente, les images s'empilaient en mémoire jusqu'à l'épuiser. Le jeu garde maintenant deux images d'avance au plus. La mesure de mémoire des essais, propre à Windows, ne gêne plus la compilation sous macOS. Chaque paquet se publie dès que son essai passe, sans attendre l'autre.
+- **Tests** : les 22 scénarios passent sur RTX 4060. `FANAL_API=logiciel` joue sans carte graphique, comme les machines de GitHub ; le robot y simule tout mais ne dessine qu'une image sur vingt. `--test nef` y passe aussi.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v1.0.2 v1.0.2; & ..\fanal-v1.0.2\Fanal.exe
+```

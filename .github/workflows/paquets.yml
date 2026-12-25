@@ -1,8 +1,7 @@
-# Construit et essaie les paquets Windows et macOS. Un tag vX.Y.Z publie en plus la version.
+# Un tag vX.Y.Z construit, essaie puis publie les paquets Windows et macOS, chacun dès qu'il est prêt.
 name: Paquets
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 permissions:
@@ -52,16 +51,35 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: capture-macos, path: "${{ runner.temp }}/mac.png" }
-  publier:
+  publier-windows:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos]
+    needs: windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: paquets }
-      - name: Publier la version
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" --title "FANAL $GITHUB_REF_NAME" --notes-file outils/paquets/notes.md paquets/windows/Fanal-Windows.exe paquets/macos/Fanal-macOS.dmg
+        with: { name: windows, path: paquets }
+      - name: Publier le paquet
+        run: |
+          # le premier paquet prêt crée la version, l'autre s'y ajoute
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "FANAL $GITHUB_REF_NAME" --notes-file outils/paquets/notes.md || sleep 10
+          gh release upload "$GITHUB_REF_NAME" paquets/Fanal-Windows.exe --clobber
+  publier-macos:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: paquets }
+      - name: Publier le paquet
+        run: |
+          # le premier paquet prêt crée la version, l'autre s'y ajoute
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "FANAL $GITHUB_REF_NAME" --notes-file outils/paquets/notes.md || sleep 10
+          gh release upload "$GITHUB_REF_NAME" paquets/Fanal-macOS.dmg --clobber

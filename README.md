@@ -109,7 +109,7 @@ Autres scénarios : `base survie betes phare nef temps carnet levi grotte batir 
 
 ### Publier une version
 
-Le numéro est dans `Cargo.toml`. Une fois le travail enregistré dans un commit, cette commande envoie sur le compte GitHub nommé une copie sans les anciens exécutables, signée par ce compte ; GitHub construit l'installateur Windows et l'image macOS, y joue un essai, puis les publie dans *Releases* ([paquets.yml](.github/workflows/paquets.yml)). Sans `-Envoyer`, elle prépare la copie et n'envoie rien.
+Le numéro est dans `Cargo.toml`. Une fois le travail enregistré dans un commit, cette commande envoie sur le compte GitHub nommé une copie sans les anciens exécutables, signée par ce compte ; GitHub construit l'installateur Windows et l'image macOS, y joue un essai, puis publie chacun dans *Releases* dès qu'il est prêt ([paquets.yml](.github/workflows/paquets.yml)). Sans `-Envoyer`, elle prépare la copie et n'envoie rien.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File outils\publier.ps1 -Compte <compte> -Envoyer

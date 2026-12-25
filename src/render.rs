@@ -6,7 +6,7 @@ use crate::world::NS;
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Vec3, Vec4};
 use rustc_hash::FxHashMap;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use wgpu::util::DeviceExt;
 
 pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -216,9 +216,12 @@ pub struct Model {
 }
 
 pub struct Renderer {
+    en_vol: VecDeque<wgpu::SubmissionIndex>,
     pub dev: wgpu::Device,
     pub queue: wgpu::Queue,
     pub adapter_name: String,
+    /// aucune carte graphique : le processeur dessine, très lentement
+    pub logiciel: bool,
     globals: wgpu::Buffer,
     bg0: wgpu::BindGroup,
     bg1: wgpu::BindGroup,
@@ -308,7 +311,8 @@ fn buf_entry(b: u32, ty: wgpu::BufferBindingType, dynamic: bool) -> wgpu::BindGr
 impl Renderer {
     pub fn instance() -> wgpu::Instance {
         let b = match std::env::var("FANAL_API").as_deref() {
-            Ok("dx12") => wgpu::Backends::DX12,
+            // « logiciel » : DirectX 12 sans carte graphique, comme sur les machines de GitHub
+            Ok("dx12" | "logiciel") => wgpu::Backends::DX12,
             // Vulkan et DirectX 12 sous Windows, Metal sous macOS
             _ => wgpu::Backends::PRIMARY,
         };
@@ -316,7 +320,7 @@ impl Renderer {
     }
     pub fn new(inst: &wgpu::Instance, surface: Option<&wgpu::Surface>) -> Result<Renderer, String> {
         let adapter = pollster::block_on(inst.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance, compatible_surface: surface, force_fallback_adapter: false,
+            power_preference: wgpu::PowerPreference::HighPerformance, compatible_surface: surface, force_fallback_adapter: std::env::var("FANAL_API").is_ok_and(|v| v == "logiciel"),
         })).ok_or("aucune carte graphique compatible Vulkan, DirectX 12 ou Metal")?;
         let lim = adapter.limits();
         let storage = lim.max_storage_buffer_binding_size.min(192 << 20);
@@ -544,9 +548,9 @@ impl Renderer {
         let ui_buf = mkbuf("ui", 32 * 6 * 16000, BU::VERTEX);
         let ui_u = mkbuf("ui taille", 16, BU::UNIFORM);
         let mut r = Renderer {
-            adapter_name: format!("{} ({:?})", info.name, info.backend),
+            adapter_name: format!("{} ({:?})", info.name, info.backend), logiciel: info.device_type == wgpu::DeviceType::Cpu,
             dev, queue, globals, bg0, bg1, bg_shadow, casc_bg, casc_buf, shadow_views, vit_views, vit_on: true, tint_tex, orgs, quads, detail, models, index, far_index,
-            far_n: fidx.len() as u32, secs: Default::default(), slots: (0..MAX_SEC as u32).rev().collect(), far: Default::default(), model_list: vec![], item_models: Default::default(), rigs: vec![], nef_models: vec![],
+            far_n: fidx.len() as u32, secs: Default::default(), slots: (0..MAX_SEC as u32).rev().collect(), far: Default::default(), en_vol: Default::default(), model_list: vec![], item_models: Default::default(), rigs: vec![], nef_models: vec![],
             inst: inst_b, part_buf, ident, ui_buf, ui_u, ui_bg: None, ui_tex: None, ui_bgl, bgl_post, bgl_scene, bgl_ms, p, t: None,
             scale: 1.0, shadows: true, stats: [0; 3], format,
         };
@@ -1076,7 +1080,11 @@ impl Renderer {
         if let Some(o) = out {
             pass(&mut enc, "ecran", o, false, &self.p.blit, &[&self.bg0, &t.bg_blit]);
         }
-        self.queue.submit([enc.finish()]);
+        // deux images d'avance au plus : une carte trop lente les empilerait en mémoire, avec tout ce qu'elles envoient
+        self.en_vol.push_back(self.queue.submit([enc.finish()]));
+        if self.en_vol.len() > 2 {
+            self.dev.poll(wgpu::Maintain::WaitForSubmissionIndex(self.en_vol.pop_front().unwrap()));
+        }
     }
 
     /// Relit la dernière image rendue (captures).

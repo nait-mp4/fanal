@@ -29,10 +29,11 @@ impl<'a> Opt<'a> {
 pub fn settle(r: &mut Renderer, a: &mut App, w: u32, h: u32, max: f32) -> bool {
     let t = Instant::now();
     let inp = Input::default();
-    let mut calm = 0;
+    let (mut calm, mut k) = (0, 0);
     while t.elapsed().as_secs_f32() < max {
         let f = a.tick(r, &inp, 1.0 / 60.0, w, h);
-        r.draw(&f, w, h, None);
+        k += 1;
+        if !r.logiciel || k % 20 == 0 { r.draw(&f, w, h, None); }
         let g = a.game.as_ref().unwrap();
         if g.ready && g.world.ready_radius > g.world.radius as f32 && !g.world.busy() {
             calm += 1;
@@ -554,8 +555,8 @@ impl Bot {
     pub fn tick(&mut self, i: &mut Input) {
         let f = self.a.tick(&mut self.r, i, 1.0 / 60.0, self.w, self.h);
         self.k += 1;
-        // `skim` : longue attente, une image dessinée sur vingt
-        if !self.skim || self.k % 20 == 0 { self.r.draw(&f, self.w, self.h, None); self.a.garder_vue(&self.r); }
+        // `skim` ou pas de carte graphique : tout est simulé, une image dessinée sur vingt
+        if !(self.skim || self.r.logiciel) || self.k % 20 == 0 { self.r.draw(&f, self.w, self.h, None); self.a.garder_vue(&self.r); }
         i.end();
     }
     pub fn load(&mut self) {
