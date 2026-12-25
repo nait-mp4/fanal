@@ -46,7 +46,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: target/paquets/Fanal-Windows.exe, if-no-files-found: error }
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
