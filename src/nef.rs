@@ -33,7 +33,7 @@ pub struct Nef {
     pub hi: IVec3,
     pub turn: f32,
     dirty: bool,
-    model: Option<usize>,
+    pub model: Option<usize>,
     pub lamps: Vec<IVec3>,
     chests: Vec<([i32; 3], Vec<Stack>)>,
     furnaces: Vec<([i32; 3], Furnace)>,

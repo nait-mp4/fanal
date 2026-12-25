@@ -118,10 +118,7 @@ impl ApplicationHandler for Main {
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, e: WindowEvent) {
         let Some(w) = &mut self.w else { return };
         match e {
-            WindowEvent::CloseRequested => {
-                w.app.finish();
-                el.exit();
-            }
+            WindowEvent::CloseRequested => el.exit(),
             WindowEvent::Resized(s) => {
                 w.size = (s.width, s.height);
                 w.dirty = true;
@@ -261,13 +258,14 @@ impl ApplicationHandler for Main {
                     let c = winit::dpi::PhysicalPosition::new(w.size.0 / 2, w.size.1 / 2);
                     let _ = w.win.set_cursor_position(c);
                 }
-                if w.app.quit {
-                    w.app.finish();
-                    el.exit();
-                }
+                if w.app.quit { el.exit(); }
             }
             _ => {}
         }
+    }
+    /// Seul passage commun à toutes les sorties, Cmd+Q sous macOS compris.
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        if let Some(w) = &mut self.w { w.app.finish(); }
     }
     fn about_to_wait(&mut self, _: &ActiveEventLoop) {
         if let Some(w) = &self.w {
@@ -278,18 +276,17 @@ impl ApplicationHandler for Main {
         }
     }
 }
-fn icon() -> Option<Icon> {
+/// Le fanal en `n` x `n` pixels, bords nets.
+fn icon_px(n: usize) -> Option<Vec<u8>> {
     let px = items::pixel(items::FANAL)?;
-    let mut d = vec![0u8; 64 * 64 * 4];
-    for y in 0..64 {
-        for x in 0..64 {
-            if let Some(c) = px(x / 4, y / 4) {
-                let o = ((y * 64 + x) * 4) as usize;
-                d[o..o + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
-            }
-        }
+    let mut d = vec![0u8; n * n * 4];
+    for (i, o) in d.chunks_exact_mut(4).enumerate() {
+        if let Some(c) = px((i % n * 16 / n) as i32, (i / n * 16 / n) as i32) { o.copy_from_slice(&[c[0], c[1], c[2], 255]); }
     }
-    Icon::from_rgba(d, 64, 64).ok()
+    Some(d)
+}
+fn icon() -> Option<Icon> {
+    Icon::from_rgba(icon_px(64)?, 64, 64).ok()
 }
 
 fn main() {
@@ -301,6 +298,10 @@ fn main() {
         let _ = std::fs::write(save::root().join("plantage.log"), &t);
     }));
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // icône des paquets d'installation
+    if let [a, p] = &args[..] {
+        if a == "--icone" { std::process::exit(!icon_px(1024).is_some_and(|d| save_png(std::path::Path::new(p), 1024, 1024, &d).is_ok()) as i32); }
+    }
     if args.first().map_or(false, |a| a.starts_with("--") && a != "--fenetre") {
         std::process::exit(tools::run(&args));
     }

@@ -1,0 +1,67 @@
+# Construit et essaie les paquets Windows et macOS. Un tag vX.Y.Z publie en plus la version.
+name: Paquets
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler
+        run: cargo build --release --locked
+      - name: Installateur
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DVersion=$v" outils\paquets\fanal.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Installer puis jouer
+        run: |
+          Start-Process target\paquets\Fanal-Windows.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Fanal\Fanal.exe"
+          $env:FANAL_MONDES = "$env:RUNNER_TEMP\mondes"
+          $p = Start-Process $exe -ArgumentList '--test','nef' -Wait -PassThru -NoNewWindow -RedirectStandardOutput essai.txt -RedirectStandardError erreurs.txt
+          Get-Content essai.txt, erreurs.txt -Encoding utf8
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: target/paquets/Fanal-Windows.exe, if-no-files-found: error }
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Application et image disque
+        run: bash outils/paquets/mac.sh
+      - name: Monter puis jouer
+        run: |
+          hdiutil attach target/paquets/Fanal-macOS.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
+          cp -R "$RUNNER_TEMP/dmg/Fanal.app" "$RUNNER_TEMP/"
+          lipo -info "$RUNNER_TEMP/Fanal.app/Contents/MacOS/Fanal"
+          export FANAL_MONDES="$RUNNER_TEMP/mondes"
+          "$RUNNER_TEMP/Fanal.app/Contents/MacOS/Fanal" --test nef
+          "$RUNNER_TEMP/Fanal.app/Contents/MacOS/Fanal" --capture "$RUNNER_TEMP/mac.png" --graine fanal --pos 26.5,112,-15.5 --regard 0,-12 --heure 9 --nef 26,110,-45,1
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: target/paquets/Fanal-macOS.dmg, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: capture-macos, path: "${{ runner.temp }}/mac.png" }
+  publier:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: paquets }
+      - name: Publier la version
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" --title "FANAL $GITHUB_REF_NAME" --notes-file outils/paquets/notes.md paquets/windows/Fanal-Windows.exe paquets/macos/Fanal-macOS.dmg

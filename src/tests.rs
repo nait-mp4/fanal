@@ -581,6 +581,10 @@ fn nef(b: &mut Bot) {
     let gone = ship.iter().all(|(q, _)| { let w = h + *q; b.g().world.get(w.x, w.y, w.z) == 0 });
     let held = b.g().helm.is_some();
     b.check(&format!("le cœur soulève {n} blocs sur {}", ship.len()), n == ship.len() && gone && held);
+    let vue = b.a.game.as_ref().unwrap().nefs.first().and_then(|n| n.model).is_some_and(|m| b.r.model_ready(m));
+    b.check("la coque en vol est bien envoyée à la carte graphique", vue);
+    let vides = b.r.item_models.values().chain(b.r.rigs.iter().flatten()).filter(|m| !b.r.model_ready(**m)).count();
+    b.check(&format!("aucun objet ni créature invisible ({vides})"), vides == 0);
     let y0 = b.g().nefs[0].pos.y;
     b.hold(&[K::Space], 6.0);
     b.hold(&[], 2.0);
@@ -1001,7 +1005,9 @@ fn anciens(b: &mut Bot) {
         let g = Game::open(Some(dir.clone()), mt, 6);
         b.a.play(g);
         b.load();
-        let blocs = |b: &mut Bot| { let q = b.g().pl.pos.floor().as_ivec3(); let mut v = vec![]; for y in -12..12 { for z in -20..20 { for x in -20..20 { v.push(b.g().world.get(q.x + x, q.y + y, q.z + z)); } } } v };
+        // même endroit avant et après : un nageur dérive
+        let q = DVec3::from(p0).floor().as_ivec3();
+        let blocs = |b: &mut Bot| { let mut v = vec![]; for y in -12..12 { for z in -20..20 { for x in -20..20 { v.push(b.g().world.get(q.x + x, q.y + y, q.z + z)); } } } v };
         b.g().no_spawn = true;
         b.g().freeze_time = true;
         let a = blocs(b);

@@ -1,0 +1,3 @@
+# Bibliothèque C incluse : l'exécutable se lance sur un Windows neuf, sans rien installer d'autre.
+[target.'cfg(target_env = "msvc")']
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -127,12 +127,13 @@ pub struct Sky {
 struct Arena {
     buf: wgpu::Buffer,
     stride: u64,
+    cap: u32,
     free: BTreeMap<u32, u32>,
 }
 impl Arena {
     fn new(d: &wgpu::Device, label: &str, stride: u64, cap: u32, usage: wgpu::BufferUsages) -> Arena {
         let buf = d.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: stride * cap as u64, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        Arena { buf, stride, free: BTreeMap::from([(0, cap)]) }
+        Arena { buf, stride, cap, free: BTreeMap::from([(0, cap)]) }
     }
     fn alloc<T: Pod>(&mut self, q: &wgpu::Queue, data: &[T]) -> Range {
         if data.is_empty() {
@@ -308,14 +309,15 @@ impl Renderer {
     pub fn instance() -> wgpu::Instance {
         let b = match std::env::var("FANAL_API").as_deref() {
             Ok("dx12") => wgpu::Backends::DX12,
-            _ => wgpu::Backends::VULKAN | wgpu::Backends::DX12,
+            // Vulkan et DirectX 12 sous Windows, Metal sous macOS
+            _ => wgpu::Backends::PRIMARY,
         };
         wgpu::Instance::new(&wgpu::InstanceDescriptor { backends: b, ..Default::default() })
     }
     pub fn new(inst: &wgpu::Instance, surface: Option<&wgpu::Surface>) -> Result<Renderer, String> {
         let adapter = pollster::block_on(inst.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance, compatible_surface: surface, force_fallback_adapter: false,
-        })).ok_or("aucune carte graphique compatible Vulkan ou DirectX 12")?;
+        })).ok_or("aucune carte graphique compatible Vulkan, DirectX 12 ou Metal")?;
         let lim = adapter.limits();
         let storage = lim.max_storage_buffer_binding_size.min(192 << 20);
         let (dev, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -579,15 +581,32 @@ impl Renderer {
         );
     }
     pub fn add_model(&mut self, v: Vec<EV>) -> usize {
-        let r = self.models.alloc(&self.queue, &v);
-        self.model_list.push(Model { v: r, verts: v });
-        self.model_list.len() - 1
+        self.model_list.push(Model { v: Range::default(), verts: vec![] });
+        let i = self.model_list.len() - 1;
+        self.set_model(i, v);
+        i
     }
     /// Remplace la géométrie d'un modèle (aéronefs).
     pub fn set_model(&mut self, i: usize, v: Vec<EV>) {
         self.models.release(self.model_list[i].v);
         let r = self.models.alloc(&self.queue, &v);
+        let plein = r.n == 0 && !v.is_empty();
         self.model_list[i] = Model { v: r, verts: v };
+        if plein { self.grow_models(); }
+    }
+    /// Réserve pleine : on la double et on y renvoie tous les modèles, sans quoi le dernier venu serait invisible.
+    fn grow_models(&mut self) {
+        let used: usize = self.model_list.iter().map(|m| m.verts.len()).sum();
+        let stride = self.models.stride;
+        let max = (self.dev.limits().max_buffer_size / stride) as u32;
+        let cap = (used as u32).max(self.models.cap).saturating_mul(2).min(max);
+        self.models = Arena::new(&self.dev, "modeles", stride, cap, wgpu::BufferUsages::VERTEX);
+        for m in &mut self.model_list { m.v = self.models.alloc(&self.queue, &m.verts); }
+    }
+    /// Vrai si toute la géométrie du modèle est bien sur la carte graphique.
+    pub fn model_ready(&self, i: usize) -> bool {
+        let m = &self.model_list[i];
+        !m.verts.is_empty() && m.v.n as usize == m.verts.len()
     }
 
     pub fn clear_world(&mut self) {

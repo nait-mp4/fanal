@@ -106,9 +106,13 @@ impl Store {
 }
 
 /// Dossier des mondes : à côté de l'exécutable, pour que chaque version reste autonome.
+/// Sous macOS, l'intérieur d'une application ne s'écrit pas : Application Support.
 pub fn root() -> PathBuf {
     if let Ok(p) = std::env::var("FANAL_MONDES") {
         return p.into();
+    }
+    if cfg!(target_os = "macos") {
+        if let Ok(h) = std::env::var("HOME") { return PathBuf::from(h).join("Library/Application Support/FANAL"); }
     }
     std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.join("mondes"))).unwrap_or_else(|| "mondes".into())
 }

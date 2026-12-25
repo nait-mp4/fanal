@@ -2,7 +2,7 @@
 
 Départ du défi : **23 décembre 2026, 13:34:00** (heure de Paris). Échéance : 18:34:00.
 
-**Rejouer une version** sans toucher au dossier courant : chaque tag contient l'exécutable prêt à lancer. La commande crée un dossier voisin, avec ses propres mondes.
+**Rejouer une version** sans toucher au dossier courant : chaque tag contient l'exécutable prêt à lancer. La commande crée un dossier voisin, avec ses propres mondes. (Le dépôt GitHub ne contient pas ces exécutables : `cargo build --release` après avoir choisi le tag.)
 
 **Plan de comparaison** (même graine, même point de vue, toutes versions) :
 
@@ -303,4 +303,16 @@ git worktree add ..\fanal-v0.21.0 v0.21.0; & ..\fanal-v0.21.0\Fanal.exe
 
 ```powershell
 git worktree add ..\fanal-v1.0.0 v1.0.0; & ..\fanal-v1.0.0\Fanal.exe
+```
+
+## v1.0.1 — La nef retrouvée, et des installateurs
+
+- **Date** : 24 décembre 2026 (hors défi)
+- **Visible** : la nef en vol se voit de nouveau. Installateur Windows et image disque macOS.
+- **Corrigé** : la réserve de modèles de la carte graphique avait une taille fixe ; objets et créatures ajoutés depuis la v0.5.0 l'avaient remplie, et la coque de la nef, arrivée la dernière, était ignorée sans un mot. Elle s'agrandit maintenant au besoin. L'exécutable n'exige plus la bibliothèque Visual C++. Toute sortie enregistre le monde, Cmd+Q sous macOS compris.
+- **Tests** : `--test nef` vérifie désormais que la coque, les objets et les créatures sont bien sur la carte graphique.
+- **Rejouer** :
+
+```powershell
+git worktree add ..\fanal-v1.0.1 v1.0.1; & ..\fanal-v1.0.1\Fanal.exe
 ```
