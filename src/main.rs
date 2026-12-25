@@ -26,8 +26,10 @@ mod ruins;
 mod save;
 mod inv;
 mod survie;
+#[cfg(feature = "robot")]
 mod tests;
 mod textures;
+#[cfg(feature = "robot")]
 mod tools;
 mod truelle;
 mod hameaux;
@@ -70,6 +72,7 @@ struct Main {
     frames: (u32, Instant),
     err: Option<String>,
     /// essai automatique en vraie fenêtre : temps écoulé
+    #[cfg(feature = "robot")]
     auto: Option<f32>,
 }
 
@@ -202,6 +205,7 @@ impl ApplicationHandler for Main {
                 if w.dirty {
                     w.configure();
                 }
+                #[cfg(feature = "robot")]
                 if let Some(t) = &mut self.auto {
                     let t0 = *t;
                     *t += dt;
@@ -297,18 +301,23 @@ fn main() {
         let _ = std::fs::create_dir_all(save::root());
         let _ = std::fs::write(save::root().join("plantage.log"), &t);
     }));
+    #[cfg(feature = "robot")]
     let args: Vec<String> = std::env::args().skip(1).collect();
     // icône des paquets d'installation
+    #[cfg(feature = "robot")]
     if let [a, p] = &args[..] {
         if a == "--icone" { std::process::exit(!icon_px(1024).is_some_and(|d| save_png(std::path::Path::new(p), 1024, 1024, &d).is_ok()) as i32); }
     }
+    #[cfg(feature = "robot")]
     if args.first().map_or(false, |a| a.starts_with("--") && a != "--fenetre") {
         std::process::exit(tools::run(&args));
     }
     let el = EventLoop::new().expect("boucle d'événements");
     el.set_control_flow(ControlFlow::Poll);
     let mut m = Main {
-        inst: Renderer::instance(), w: None, inp: Input::default(), last: Instant::now(), grabbed: false, focus: true, frames: (0, Instant::now()), err: None, auto: args.first().filter(|a| *a == "--fenetre").map(|_| 0.0),
+        inst: Renderer::instance(), w: None, inp: Input::default(), last: Instant::now(), grabbed: false, focus: true, frames: (0, Instant::now()), err: None,
+        #[cfg(feature = "robot")]
+        auto: args.first().filter(|a| *a == "--fenetre").map(|_| 0.0),
     };
     let _ = el.run_app(&mut m);
     if let Some(e) = m.err {

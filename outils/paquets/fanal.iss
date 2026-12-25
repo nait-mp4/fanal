@@ -1,5 +1,5 @@
 ; Installateur Windows : par utilisateur, sans droits d'administrateur.
-; usage : iscc /DVersion=1.0.2 outils\paquets\fanal.iss
+; usage : iscc /DVersion=1.0.3 outils\paquets\fanal.iss
 ; Les mondes vivent dans {app}\mondes : ni une mise à jour ni la désinstallation n'y touchent.
 #ifndef Version
   #error Version manquante : iscc /DVersion=x.y.z

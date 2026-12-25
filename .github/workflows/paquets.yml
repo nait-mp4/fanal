@@ -12,6 +12,16 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Essayer
+        run: |
+          # le robot de test n'existe que dans cette copie, jamais dans le jeu distribué
+          cargo build --release --locked --features robot
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path target\release\fanal.exe -Pattern 'aucun objet ni cr' -SimpleMatch -Quiet)) { throw 'Le repère du robot a changé.' }
+          $env:FANAL_MONDES = "$env:RUNNER_TEMP\mondes"
+          $p = Start-Process target\release\fanal.exe -ArgumentList '--test','nef' -Wait -PassThru -NoNewWindow -RedirectStandardOutput essai.txt -RedirectStandardError erreurs.txt
+          Get-Content essai.txt, erreurs.txt -Encoding utf8
+          exit $p.ExitCode
       - name: Compiler
         run: cargo build --release --locked
       - name: Installateur
@@ -21,14 +31,18 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc "/DVersion=$v" outils\paquets\fanal.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Installer puis jouer
+      - name: Installer puis lancer
         run: |
           Start-Process target\paquets\Fanal-Windows.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\Fanal\Fanal.exe"
-          $env:FANAL_MONDES = "$env:RUNNER_TEMP\mondes"
-          $p = Start-Process $exe -ArgumentList '--test','nef' -Wait -PassThru -NoNewWindow -RedirectStandardOutput essai.txt -RedirectStandardError erreurs.txt
-          Get-Content essai.txt, erreurs.txt -Encoding utf8
-          exit $p.ExitCode
+          if (Select-String -Path $exe -Pattern 'aucun objet ni cr' -SimpleMatch -Quiet) { throw 'Le robot de test est resté dans le jeu.' }
+          $env:FANAL_MONDES = "$env:RUNNER_TEMP\jeu"
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 45
+          Get-Content "$env:FANAL_MONDES\plantage.log" -Encoding utf8 -ErrorAction SilentlyContinue
+          if ($p.HasExited -or (Test-Path "$env:FANAL_MONDES\plantage.log")) { throw 'Le jeu installé ne reste pas ouvert.' }
+          "Jeu ouvert depuis 45 s, fenêtre : $((Get-Process -Id $p.Id).MainWindowTitle)"
+          Stop-Process -Id $p.Id
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: target/paquets/Fanal-Windows.exe, if-no-files-found: error }
   macos:
@@ -36,16 +50,29 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Essayer
+        run: |
+          # le robot de test n'existe que dans cette copie, jamais dans le jeu distribué
+          cargo build --release --locked --features robot
+          grep -a -q 'aucun objet ni cr' target/release/fanal
+          export FANAL_MONDES="$RUNNER_TEMP/mondes"
+          target/release/fanal --test nef
+          target/release/fanal --capture "$RUNNER_TEMP/mac.png" --graine fanal --pos 26.5,112,-15.5 --regard 0,-12 --heure 9 --nef 26,110,-45,1
       - name: Application et image disque
         run: bash outils/paquets/mac.sh
-      - name: Monter puis jouer
+      - name: Monter puis lancer
         run: |
           hdiutil attach target/paquets/Fanal-macOS.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
           cp -R "$RUNNER_TEMP/dmg/Fanal.app" "$RUNNER_TEMP/"
           lipo -info "$RUNNER_TEMP/Fanal.app/Contents/MacOS/Fanal"
-          export FANAL_MONDES="$RUNNER_TEMP/mondes"
-          "$RUNNER_TEMP/Fanal.app/Contents/MacOS/Fanal" --test nef
-          "$RUNNER_TEMP/Fanal.app/Contents/MacOS/Fanal" --capture "$RUNNER_TEMP/mac.png" --graine fanal --pos 26.5,112,-15.5 --regard 0,-12 --heure 9 --nef 26,110,-45,1
+          JEU="$RUNNER_TEMP/Fanal.app/Contents/MacOS/Fanal"
+          if grep -a -q 'aucun objet ni cr' "$JEU"; then echo 'Le robot de test est resté dans le jeu.'; exit 1; fi
+          export FANAL_MONDES="$RUNNER_TEMP/jeu"
+          "$JEU" & P=$!
+          sleep 45
+          cat "$FANAL_MONDES/plantage.log" 2>/dev/null || true
+          if ! kill -0 $P || [ -e "$FANAL_MONDES/plantage.log" ]; then echo 'Le jeu installé ne reste pas ouvert.'; exit 1; fi
+          kill $P
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: target/paquets/Fanal-macOS.dmg, if-no-files-found: error }
       - uses: actions/upload-artifact@v4

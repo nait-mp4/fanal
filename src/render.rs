@@ -488,7 +488,7 @@ impl Renderer {
             ms: u32,
             blend: Option<wgpu::BlendState>,
         }
-        let trace = std::env::var("FANAL_TRACE").is_ok();
+        let trace = cfg!(feature = "robot") && std::env::var("FANAL_TRACE").is_ok();
         let mk = |d: Pd| { if trace { eprintln!("pipeline {} {}", d.vs, d.fs); } dev.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(d.vs), layout: Some(d.l), cache: None, multiview: None,
             vertex: wgpu::VertexState { module: d.m, entry_point: Some(d.vs), compilation_options: Default::default(), buffers: d.v },

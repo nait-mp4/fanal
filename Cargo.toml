@@ -1,8 +1,12 @@
 [package]
 name = "fanal"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 description = "FANAL - survie et construction en voxels ou la lumiere est une matiere"
+
+[features]
+# essais automatiques : jamais dans le jeu distribué
+robot = []
 
 [dependencies]
 wgpu = "24"

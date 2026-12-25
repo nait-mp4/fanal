@@ -174,3 +174,8 @@ Départ du défi : **23 décembre 2026, 13:34:00** (heure de Paris). Échéance 
 - **Date** : 25 décembre 2026 (hors défi)
 - **Visible** : rien de nouveau. Première version avec des installateurs à télécharger : ceux de la v1.0.1 n'ont jamais été publiés.
 - **Corrigé** : sur une carte graphique très lente ou absente, les images s'empilaient en mémoire jusqu'à l'épuiser. Le jeu garde maintenant deux images d'avance au plus.
+
+## v1.0.3 — Le jeu, rien que le jeu
+
+- **Date** : 25 décembre 2026 (hors défi)
+- **Visible** : rien de nouveau. Les outils de test ne font plus partie du jeu distribué.
