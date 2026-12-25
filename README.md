@@ -6,26 +6,19 @@ Survie et construction en voxels, à la première personne. **Ici, la lumière e
 
 Chaque nuit, une marée d'encre monte du sol et efface ce qu'elle touche. La lumière la repousse, mais elle fait plus que cela : elle **compose** certains blocs. La *pierre de veille* n'est solide qu'éclairée, la *pierre d'ombre* ne l'est que dans le noir. Une torche déplacée ouvre une porte, une lanterne éteinte retire un pont, un dard de lueur en tend un à distance. Une *lentille* projette jusqu'à 24 blocs la lumière posée dans son dos : le rayon solidifie, éclaire, chasse l'encre, et se coupe quand quelqu'un le traverse. Et une construction bâtie autour d'un cœur de nef s'envole.
 
-Jeu original écrit en Rust (rendu wgpu : Vulkan, DirectX 12 ou Metal). Moteur, textures, icônes, police, créatures, sons et interfaces sont produits par le code de ce dépôt. Aucun élément d'un autre jeu.
+Jeu original écrit en Rust (rendu wgpu : Vulkan ou DirectX 12). Moteur, textures, icônes, police, créatures, sons et interfaces sont produits par le code de ce dépôt. Aucun élément d'un autre jeu.
 
 ## Installer
 
 | | Télécharger | Installer |
 |---|---|---|
 | **Windows** 10/11, 64 bits | [Fanal-Windows.exe](../../releases/latest/download/Fanal-Windows.exe) | Ouvrir le fichier et suivre l'installateur. Aucun droit d'administrateur requis. |
-| **macOS** 11 ou plus récent, Apple Silicon et Intel | [Fanal-macOS.dmg](../../releases/latest/download/Fanal-macOS.dmg) | Ouvrir l'image, glisser *Fanal* dans *Applications*. |
 
-Le jeu n'a pas de signature payante chez Microsoft ni Apple, d'où un avertissement au premier lancement :
+Le jeu n'a pas de signature payante chez Microsoft, d'où un avertissement possible au premier lancement : *Informations complémentaires* → *Exécuter quand même*.
 
-- **Windows** : *Informations complémentaires* → *Exécuter quand même*.
-- **macOS** : *Réglages Système* → *Confidentialité et sécurité* → *Ouvrir quand même*.
+Mondes, réglages et photos sont gardés lors des mises à jour et après désinstallation, dans `%LOCALAPPDATA%\Programs\Fanal\mondes` (ou `mondes\` à côté de `Fanal.exe` s'il est lancé sans installation).
 
-Mondes, réglages et photos sont gardés lors des mises à jour et après désinstallation :
-
-- **Windows** : `%LOCALAPPDATA%\Programs\Fanal\mondes` (ou `mondes\` à côté de `Fanal.exe` s'il est lancé sans installation).
-- **macOS** : `~/Library/Application Support/FANAL`.
-
-> **In English**: FANAL is a first-person voxel survival and building game where light is a building material. Download the installer for Windows or macOS above. On first launch, choose *More info → Run anyway* (Windows) or *System Settings → Privacy & Security → Open Anyway* (macOS). The game's text is in French; keys follow their position, so WASD works on a US keyboard.
+> **In English**: FANAL is a first-person voxel survival and building game where light is a building material. Download the Windows installer above (Windows 10/11 only). If a warning appears on first launch, choose *More info → Run anyway*. The game's text is in French; keys follow their position, so WASD works on a US keyboard.
 
 ## Commandes
 

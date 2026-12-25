@@ -166,8 +166,8 @@ Départ du défi : **23 décembre 2026, 13:34:00** (heure de Paris). Échéance 
 ## v1.0.1 — La nef retrouvée, et des installateurs
 
 - **Date** : 24 décembre 2026 (hors défi)
-- **Visible** : la nef en vol se voit de nouveau. Installateur Windows et image disque macOS.
-- **Corrigé** : la réserve de modèles de la carte graphique avait une taille fixe ; objets et créatures ajoutés depuis la v0.5.0 l'avaient remplie, et la coque de la nef, arrivée la dernière, était ignorée sans un mot. Elle s'agrandit maintenant au besoin. L'exécutable n'exige plus la bibliothèque Visual C++. Toute sortie enregistre le monde, Cmd+Q sous macOS compris.
+- **Visible** : la nef en vol se voit de nouveau. Installateur Windows.
+- **Corrigé** : la réserve de modèles de la carte graphique avait une taille fixe ; objets et créatures ajoutés depuis la v0.5.0 l'avaient remplie, et la coque de la nef, arrivée la dernière, était ignorée sans un mot. Elle s'agrandit maintenant au besoin. L'exécutable n'exige plus la bibliothèque Visual C++. Toute sortie enregistre le monde.
 
 ## v1.0.2 — Une mémoire qui ne déborde plus
 
